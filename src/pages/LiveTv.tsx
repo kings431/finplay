@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useCached } from "../cache";
 import { IconPlay } from "../icons";
 import { primaryUrl, thumbUrl, tile } from "../media";
-import { useLivePreview, type PreviewState } from "../livePreview";
+import { previewSupported, useLivePreview, type PreviewState } from "../livePreview";
 import { usePlayback } from "../playback";
 import { useClient, useSession } from "../session";
 import { Hockey } from "./Hockey";
@@ -269,7 +269,8 @@ function Guide({
   const leaving = () =>
     back({ hours: String(offsetHours), top: String(Math.round(scroller.current?.scrollTop ?? 0)), left: String(Math.round(scroller.current?.scrollLeft ?? 0)) });
   // What the pointer or remote is on, shown in the preview above the grid.
-  const [previewOn, setPreviewOn] = useState(() => localStorage.getItem("finplay.guidePreview") !== "off");
+  const canPreview = previewSupported();
+  const [previewOn, setPreviewOn] = useState(() => canPreview && localStorage.getItem("finplay.guidePreview") !== "off");
   const [aimed, setAimed] = useState<{ channel: BaseItem; program?: BaseItem } | null>(null);
   const preview = useLivePreview(client, aimed?.channel.Id ?? null, previewOn);
   const aim = (channel: BaseItem, program?: BaseItem) =>
@@ -347,23 +348,25 @@ function Guide({
         <button className="btn-ghost" disabled={offsetHours >= 7 * 24} onClick={() => setOffsetHours((value) => value + 3)}>
           Later ›
         </button>
-        <button
-          className="btn-ghost guide-preview-toggle"
-          aria-pressed={previewOn}
-          onClick={() => {
-            const next = !previewOn;
-            setPreviewOn(next);
-            try {
-              localStorage.setItem("finplay.guidePreview", next ? "on" : "off");
-            } catch {
-              // Private windows can refuse storage; the choice just lasts until the page closes.
-            }
-          }}
-        >
-          Live preview: {previewOn ? "on" : "off"}
-        </button>
+        {canPreview ? (
+          <button
+            className="btn-ghost guide-preview-toggle"
+            aria-pressed={previewOn}
+            onClick={() => {
+              const next = !previewOn;
+              setPreviewOn(next);
+              try {
+                localStorage.setItem("finplay.guidePreview", next ? "on" : "off");
+              } catch {
+                // Private windows can refuse storage; the choice just lasts until the page closes.
+              }
+            }}
+          >
+            Live preview: {previewOn ? "on" : "off"}
+          </button>
+        ) : null}
       </div>
-      <GuidePreview aimed={aimed} programs={aimed ? data?.[aimed.channel.Id] : undefined} state={preview.state} video={preview.props} now={now} enabled={previewOn} />
+      <GuidePreview aimed={aimed} programs={aimed ? data?.[aimed.channel.Id] : undefined} state={preview.state} video={preview.props} now={now} enabled={previewOn || !canPreview} />
       {error ? <p className="empty">{error}</p> : null}
       <div className="guide" ref={scroller}>
         <div className="guide-grid" style={{ width: width + 180 }}>

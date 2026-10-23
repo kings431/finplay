@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Jellyfin } from "./jellyfin";
+import { inTauri } from "./player";
 import { mediaUrl } from "./media";
+
+/**
+ * Whether the guide may play a live video preview. The desktop app on Linux
+ * can't: a second hardware-decoded video in its web view has frozen the whole
+ * screen, so there the panel shows the programme details alone. (The TV app
+ * reports Linux too, but it isn't the Tauri app and plays video in hardware.)
+ */
+export function previewSupported() {
+  return !(inTauri() && /Linux/i.test(navigator.userAgent));
+}
 
 export type PreviewState = "idle" | "loading" | "playing" | "error";
 
