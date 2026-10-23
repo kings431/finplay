@@ -621,11 +621,19 @@ export class Jellyfin {
     });
   }
 
-  /** Other clients signed in for this user that accept remote control. */
+  /**
+   * Other clients signed in as this user that accept remote control. The server's
+   * own `ControllableByUserId` limit doesn't apply to administrators (or anyone
+   * allowed to control other users), who get every user's devices back, so the
+   * list is cut down to this user's here.
+   */
   async remoteSessions() {
     const params = new URLSearchParams({ ControllableByUserId: this.auth.userId, ActiveWithinSeconds: "1800" });
     const sessions = await this.json<RemoteSession[]>(`/Sessions?${params}`);
-    return sessions.filter((session) => session.SupportsRemoteControl && session.DeviceId !== this.auth.deviceId);
+    // Ids come back with or without dashes depending on the server.
+    const same = (id?: string) => Boolean(id) && id!.replace(/-/g, "").toLowerCase() === this.auth.userId.replace(/-/g, "").toLowerCase();
+    const mine = (session: RemoteSession) => same(session.UserId) || (session.AdditionalUsers ?? []).some((user) => same(user.UserId));
+    return sessions.filter((session) => session.SupportsRemoteControl && session.DeviceId !== this.auth.deviceId && mine(session));
   }
 
   remotePlay(sessionId: string, itemId: string, startTicks: number, mediaSourceId?: string) {

@@ -281,7 +281,9 @@ export type RemoteSession = {
   DeviceId?: string;
   DeviceName?: string;
   Client?: string;
+  UserId?: string;
   UserName?: string;
+  AdditionalUsers?: { UserId?: string; UserName?: string }[];
   SupportsRemoteControl?: boolean;
   Capabilities?: { SupportedCommands?: string[] };
   NowPlayingItem?: BaseItem;
