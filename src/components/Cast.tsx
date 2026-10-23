@@ -58,18 +58,22 @@ export function CastButton() {
           {devices === null && !failed ? <div className="menu-label">Looking for devices…</div> : null}
           {failed ? <div className="menu-label">Couldn't reach the server.</div> : null}
           {devices?.length === 0 ? <div className="menu-label cast-empty">No other devices. Open Jellyfin on your TV, phone, or browser with this account.</div> : null}
-          {devices?.map((session) => (
-            <button key={session.Id} className="menu-row cast-row" onClick={() => pick(session)}>
-              <span>
-                {session.DeviceName ?? "Unknown device"}
-                <small>
-                  {session.Client}
-                  {session.NowPlayingItem ? ` · ${session.NowPlayingItem.Name}` : ""}
-                </small>
-              </span>
-              {session.DeviceId === chosen ? <IconCheck size={16} /> : null}
-            </button>
-          ))}
+          {devices?.map((session) => {
+            const ready = Boolean(session.SupportsRemoteControl);
+            return (
+              <button key={session.Id} className="menu-row cast-row" disabled={!ready} onClick={() => pick(session)}>
+                <span>
+                  {session.DeviceName ?? "Unknown device"}
+                  <small>
+                    {ready
+                      ? `${session.Client ?? ""}${session.NowPlayingItem ? ` · ${session.NowPlayingItem.Name}` : ""}`
+                      : `${session.Client ?? "This app"} isn't accepting remote control right now`}
+                  </small>
+                </span>
+                {session.DeviceId === chosen ? <IconCheck size={16} /> : null}
+              </button>
+            );
+          })}
         </Popover>
       ) : null}
     </>

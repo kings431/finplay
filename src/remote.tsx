@@ -393,7 +393,7 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
       target,
       seenAt,
       notice,
-      devices: async () => (client ? client.remoteSessions() : []),
+      devices: async () => (client ? client.mySessions() : []),
       choose: (session) => {
         missingRef.current = 0;
         setTarget(session);

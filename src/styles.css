@@ -705,6 +705,7 @@ button.nav-btn { border: 0; background: none; }
 .gp-next { color: var(--muted); font-size: 13px; margin-top: 4px; }
 .gp-next b { color: var(--text-2); margin-right: 6px; }
 .with-preview .guide { max-height: calc(100 * var(--vh) - 230px - 200px); }
+.cast-row:disabled { opacity: 0.55; cursor: default; }
 .chip-count { margin-left: 0; line-height: 1; }
 .hky-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 12px; padding: 10px 56px 24px; }
 .hky-game { display: grid; border: 1px solid var(--line); border-radius: 16px; background: rgb(var(--fg-rgb) / 0.04); overflow: hidden; }

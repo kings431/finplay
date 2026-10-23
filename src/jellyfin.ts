@@ -622,18 +622,26 @@ export class Jellyfin {
   }
 
   /**
-   * Other clients signed in as this user that accept remote control. The server's
-   * own `ControllableByUserId` limit doesn't apply to administrators (or anyone
-   * allowed to control other users), who get every user's devices back, so the
-   * list is cut down to this user's here.
+   * Every other app signed in as this user, whether or not it accepts remote
+   * control right now. Asked without `ControllableByUserId`: with it the server
+   * drops the ones that can't be controlled, so there'd be no telling a device
+   * that is missing from one that is there but not listening. The server's own
+   * per-user limit doesn't apply to administrators (or anyone allowed to control
+   * other users) anyway, who get every user's devices back, so the list is cut
+   * down to this user's here.
    */
-  async remoteSessions() {
-    const params = new URLSearchParams({ ControllableByUserId: this.auth.userId, ActiveWithinSeconds: "1800" });
-    const sessions = await this.json<RemoteSession[]>(`/Sessions?${params}`);
+  async mySessions() {
+    const sessions = await this.json<RemoteSession[]>(`/Sessions?${new URLSearchParams({ ActiveWithinSeconds: "1800" })}`);
     // Ids come back with or without dashes depending on the server.
-    const same = (id?: string) => Boolean(id) && id!.replace(/-/g, "").toLowerCase() === this.auth.userId.replace(/-/g, "").toLowerCase();
+    const plain = (id?: string) => (id ?? "").replace(/-/g, "").toLowerCase();
+    const same = (id?: string) => plain(id) !== "" && plain(id) === plain(this.auth.userId);
     const mine = (session: RemoteSession) => same(session.UserId) || (session.AdditionalUsers ?? []).some((user) => same(user.UserId));
-    return sessions.filter((session) => session.SupportsRemoteControl && session.DeviceId !== this.auth.deviceId && mine(session));
+    return sessions.filter((session) => session.DeviceId !== this.auth.deviceId && mine(session));
+  }
+
+  /** Other clients signed in as this user that accept remote control. */
+  async remoteSessions() {
+    return (await this.mySessions()).filter((session) => session.SupportsRemoteControl);
   }
 
   remotePlay(sessionId: string, itemId: string, startTicks: number, mediaSourceId?: string) {
