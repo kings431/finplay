@@ -142,8 +142,19 @@ struct Program: Codable, Hashable, Identifiable {
     }
 }
 
+struct TrickplayInfo: Codable, Hashable {
+    var width: Int
+    var height: Int
+    var tileWidth: Int
+    var tileHeight: Int
+    var thumbnailCount: Int
+    var interval: Int
+}
+
 struct Item: Codable, Hashable, Identifiable {
     var id: String
+    /// Preview-frame sheets, by media source and then by thumbnail width.
+    var trickplay: [String: [String: TrickplayInfo]]?
     var name: String
     var type: String
     var mediaType: String?

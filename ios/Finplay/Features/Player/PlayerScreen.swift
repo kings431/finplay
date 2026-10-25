@@ -37,6 +37,7 @@ private struct MPVLayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> Host {
         let view = Host()
         view.backgroundColor = .black
+        view.isUserInteractionEnabled = false
         view.video = session.mpv.layer
         view.layer.addSublayer(session.mpv.layer)
         return view
@@ -64,19 +65,23 @@ struct PlayerScreen: View {
     @State private var controls = true
     @State private var hideTask: Task<Void, Never>?
     @State private var scrub: Double?
+    @State private var casting = false
+    @State private var preview: UIImage?
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            if session.engine == .mpv { MPVLayerView(session: session).ignoresSafeArea() } else { PlayerLayerView(session: session).ignoresSafeArea() }
+            if session.engine == .mpv { MPVLayerView(session: session).ignoresSafeArea().allowsHitTesting(false) } else { PlayerLayerView(session: session).ignoresSafeArea().allowsHitTesting(false) }
 
-            Color.clear.contentShape(Rectangle())
-                .onTapGesture { toggleControls() }
-            if !session.isLive {
-                HStack(spacing: 0) {
-                    Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { session.skip(-10); wake() }
-                    Color.clear.contentShape(Rectangle()).onTapGesture(count: 2) { session.skip(10); wake() }
-                }
+            // One layer takes both gestures: a single tap shows or hides the controls, a double tap
+            // on either half seeks. (Separate layers let the double-tap zones swallow single taps.)
+            HStack(spacing: 0) {
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture(count: 2) { if !session.isLive { session.skip(-10); wake() } }
+                    .onTapGesture { toggleControls() }
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture(count: 2) { if !session.isLive { session.skip(10); wake() } }
+                    .onTapGesture { toggleControls() }
             }
 
             if session.buffering && session.error == nil { ProgressView().controlSize(.large).tint(.white) }
@@ -101,6 +106,7 @@ struct PlayerScreen: View {
         .onAppear { wake() }
         .onChange(of: session.isPlaying) { _, playing in if playing { wake() } else { hideTask?.cancel(); controls = true } }
         .onDisappear { hideTask?.cancel() }
+        .sheet(isPresented: $casting, onDismiss: { wake() }) { CastSheet(session: session) { casting = false } }
     }
 
     // MARK: Controls
@@ -133,7 +139,7 @@ struct PlayerScreen: View {
             }
             Spacer()
             if !session.note.isEmpty { Text(session.note).font(.footnote).foregroundStyle(.white.opacity(0.75)) }
-            RoutePicker().frame(width: 40, height: 40)
+            Button { casting = true; hideTask?.cancel() } label: { Image(systemName: "airplayvideo").font(.title3).frame(width: 40, height: 40) }
             if session.canPictureInPicture && session.engine == .av {
                 Button { session.togglePictureInPicture(); wake() } label: { Image(systemName: "pip.enter").font(.title3).frame(width: 40, height: 40) }
             }
@@ -163,13 +169,14 @@ struct PlayerScreen: View {
                 liveBar
             } else {
                 Slider(
-                    value: Binding(get: { scrub ?? session.position }, set: { scrub = $0 }),
+                    value: Binding(get: { scrub ?? session.position }, set: { scrub = $0; previewFrame(at: $0) }),
                     in: 0...max(session.duration, 1),
                     onEditingChanged: { editing in
                         if editing { session.beginScrub(); hideTask?.cancel() } else { session.endScrub(at: scrub ?? session.position); scrub = nil; wake() }
                     }
                 )
                 .tint(.white)
+                .overlay(alignment: .top) { scrubPreview }
                 HStack {
                     Text(Format.clock(scrub ?? session.position)).monospacedDigit()
                     Spacer()
@@ -266,6 +273,30 @@ struct PlayerScreen: View {
 
     // MARK: Behaviour
 
+    /// The frame under the thumb, hovering over the slider while scrubbing.
+    @ViewBuilder
+    private var scrubPreview: some View {
+        if let scrub, let tp = session.trickplay {
+            GeometryReader { proxy in
+                let width: CGFloat = 170, height = width / tp.aspect
+                let x = min(max(width / 2, proxy.size.width * CGFloat(scrub / max(session.duration, 1))), proxy.size.width - width / 2)
+                VStack(spacing: 4) {
+                    Group { if let preview { Image(uiImage: preview).resizable().scaledToFill() } else { Color.black.opacity(0.5) } }
+                        .frame(width: width, height: height).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(.white.opacity(0.6), lineWidth: 1))
+                    Text(Format.clock(scrub)).font(.footnote.weight(.semibold)).monospacedDigit()
+                }
+                .position(x: x, y: -height / 2 - 14)
+            }
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func previewFrame(at seconds: Double) {
+        guard let tp = session.trickplay else { return }
+        Task { @MainActor in if let image = await tp.frame(at: seconds) { preview = image } }
+    }
+
     private func toggleControls() {
         controls.toggle()
         if controls { wake() }
@@ -283,5 +314,55 @@ struct PlayerScreen: View {
 
     private func close() {
         Task { await session.closeStream() }
+    }
+}
+
+
+/// Where to send what's playing: AirPlay speakers and TVs, or another Jellyfin app signed in as you.
+private struct CastSheet: View {
+    let session: PlayerSession
+    let done: () -> Void
+    @Environment(AppModel.self) private var model
+    @State private var devices: [RemoteSession] = []
+    @State private var loaded = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if session.engine == .av {
+                    Section { HStack { Text("AirPlay"); Spacer(); RoutePicker().frame(width: 40, height: 40) } } footer: { Text("Streams this video to an Apple TV or AirPlay speaker.") }
+                }
+                Section("Other Jellyfin apps") {
+                    if !loaded { HStack { ProgressView(); Text("Looking for devices…").foregroundStyle(Theme.muted) } }
+                    else if devices.isEmpty { Text("No other devices are signed in as you.").foregroundStyle(Theme.muted) }
+                    ForEach(devices) { device in
+                        let ready = device.supportsRemoteControl == true
+                        Button { send(to: device) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(device.deviceName ?? "Unknown device")
+                                Text(ready ? (device.client ?? "") : "Not accepting remote control right now").font(.caption).foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .disabled(!ready)
+                    }
+                }
+            }
+            .navigationTitle("Play on")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { done() } } }
+        }
+        .presentationDetents([.medium])
+        .task { devices = (try? await model.client?.mySessions()) ?? []; loaded = true }
+    }
+
+    private func send(to device: RemoteSession) {
+        let item = session.item, at = session.isLive ? 0 : session.position
+        model.remote.choose(device)
+        done()
+        Task { @MainActor in
+            try? await model.remote.play(item, startTicks: Int64(at * 10_000_000))
+            model.say("Playing on \(device.deviceName ?? "that device")")
+            await session.closeStream()
+        }
     }
 }

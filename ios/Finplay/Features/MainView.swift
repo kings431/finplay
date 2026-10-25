@@ -49,7 +49,7 @@ struct MainView: View {
                     .toolbar(.hidden, for: .tabBar)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { FloatingTabBar(selection: $selection) }
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $selection) }
         .overlay(alignment: .bottom) { MiniPlayerBar() }
     }
 }
@@ -103,6 +103,8 @@ extension View {
 }
 
 struct DestinationView: View {
+    /// Room left under a page so its last row scrolls clear of the floating tab bar.
+    static let barClearance: CGFloat = 84
     let destination: Destination
     var chrome = false
     @Environment(AppModel.self) private var model
@@ -123,6 +125,7 @@ struct DestinationView: View {
             case .settings: SettingsView()
             }
         }
+        .safeAreaPadding(.bottom, Self.barClearance)
         .toolbar { if chrome { chromeButtons } }
         .finplayDestinations()
     }
@@ -160,11 +163,11 @@ extension View {
     func finplayDestinations() -> some View {
         navigationDestination(for: Route.self) { route in
             switch route {
-            case .item(let item): DetailView(item: item)
-            case .library(let library): LibraryView(library: library)
-            case .person(let name, let id): PersonView(name: name, id: id)
-            case .playlist(let playlist): PlaylistView(playlist: playlist)
-            case .genre(let libraryId, let name, let types): GenreView(libraryId: libraryId, name: name, types: types)
+            case .item(let item): DetailView(item: item).safeAreaPadding(.bottom, DestinationView.barClearance)
+            case .library(let library): LibraryView(library: library).safeAreaPadding(.bottom, DestinationView.barClearance)
+            case .person(let name, let id): PersonView(name: name, id: id).safeAreaPadding(.bottom, DestinationView.barClearance)
+            case .playlist(let playlist): PlaylistView(playlist: playlist).safeAreaPadding(.bottom, DestinationView.barClearance)
+            case .genre(let libraryId, let name, let types): GenreView(libraryId: libraryId, name: name, types: types).safeAreaPadding(.bottom, DestinationView.barClearance)
             case .page(let destination): DestinationView(destination: destination)
             }
         }

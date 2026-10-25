@@ -58,8 +58,8 @@ struct SettingsView: View {
                 Picker("Maximum quality", selection: $settings.maxBitrateMbps) {
                     ForEach([(120, "Maximum"), (40, "40 Mbps"), (20, "20 Mbps"), (12, "12 Mbps"), (8, "8 Mbps"), (4, "4 Mbps")], id: \.0) { Text($0.1).tag($0.0) }
                 }
-                Toggle("Play next episode automatically", isOn: $settings.autoplayNext)
-                Toggle("Show subtitles", isOn: $settings.subtitlesEnabled)
+                Toggle("Play next episode automatically", isOn: $settings.autoplayNext).tint(.green)
+                Toggle("Show subtitles", isOn: $settings.subtitlesEnabled).tint(.green)
                 LanguageField(title: "Audio language", value: $settings.audioLanguage)
                 LanguageField(title: "Subtitle language", value: $settings.subtitleLanguage)
             }

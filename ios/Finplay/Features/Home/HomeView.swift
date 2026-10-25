@@ -125,15 +125,16 @@ final class HomeModel {
 struct HomeView: View {
     @Environment(AppModel.self) private var model
     @State private var home = HomeModel()
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
+                // The hero's space is held from the first frame, so rows arriving never shove the page.
                 if !home.hero.isEmpty { HeroCarousel(entries: home.hero) }
+                else if home.error == nil { ProgressView().frame(maxWidth: .infinity).frame(height: sizeClass == .regular ? 560 : 470) }
                 if let error = home.error, home.rows.isEmpty {
                     ErrorNote(message: error) { Task { await reload() } }
-                } else if home.rows.isEmpty {
-                    ProgressView().frame(maxWidth: .infinity).padding(.top, 80)
                 }
                 ForEach(home.rows) { row in rowView(row) }
             }

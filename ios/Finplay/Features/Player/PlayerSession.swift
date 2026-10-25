@@ -40,6 +40,7 @@ final class PlayerSession: Identifiable {
     /// AVPlayer for what iOS plays natively (AirPlay, picture in picture), libmpv for everything else.
     private(set) var engine: Engine = .av
     @ObservationIgnored let mpv = MPVEngine()
+    private(set) var trickplay: Trickplay?
     @ObservationIgnored private var mpvPaused = true
 
     /// Called when the session is over (closed, or nothing more to play).
@@ -85,6 +86,7 @@ final class PlayerSession: Identifiable {
         // Streams the user would pick, so a title starts with the right audio and subtitles.
         let full = isLive ? item : ((try? await client.item(item.id)) ?? item)
         let seed = full.mediaSources?.first(where: { $0.id == mediaSourceId }) ?? full.mediaSources?.first
+        trickplay = (isLive || seed == nil) ? nil : Trickplay(client: client, item: full, sourceId: seed!.id)
         if let seed, audioIndex == nil, subtitleIndex == nil {
             let choice = Self.initialStreams(seed, settings)
             audioIndex = choice.audio
@@ -203,11 +205,12 @@ final class PlayerSession: Identifiable {
 
     private func configureMPV() {
         mpv.onPosition = { [weak self] value in
-            guard let self, engine == .mpv, !scrubbing, value.isFinite else { return }
+            // mpv reports every frame; the UI only needs the clock about twice a second.
+            guard let self, engine == .mpv, !scrubbing, value.isFinite, abs(value - position) >= 0.5 else { return }
             position = value
         }
         mpv.onDuration = { [weak self] value in
-            guard let self, engine == .mpv, !isLive, value > 0 else { return }
+            guard let self, engine == .mpv, !isLive, value > 0, abs(value - duration) >= 1 else { return }
             duration = value
         }
         mpv.onPause = { [weak self] paused in
@@ -448,12 +451,17 @@ final class PlayerSession: Identifiable {
         ended = true
         pause()
         mpv.stop()
-        await report(event: "stop")
-        if let playSession = info?.playSessionId { await client.stopEncoding(playSessionId: playSession) }
-        if let live = source?.liveStreamId { await client.closeLiveStream(live) }
         pip?.stopPictureInPicture()
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         UIApplication.shared.endReceivingRemoteControlEvents()
+        // The player goes away at once; telling the server happens behind it.
+        let stop = body(event: "stop"), local = isLocal, id = item.id, seconds = finished ? 0 : position
+        let playSession = info?.playSessionId, live = source?.liveStreamId, client = client
+        Task.detached {
+            if local { await DownloadManager.shared.savePosition(id, seconds: seconds) } else { await client.report("stop", stop) }
+            if let playSession { await client.stopEncoding(playSessionId: playSession) }
+            if let live { await client.closeLiveStream(live) }
+        }
         if playNext, settings.autoplayNext, let next {
             ended = false
             onNext(next)

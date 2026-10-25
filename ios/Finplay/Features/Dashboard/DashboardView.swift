@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The server dashboard: who is watching, libraries, scheduled tasks, users and devices.
 struct DashboardView: View {
-    private enum Tab: String, CaseIterable { case sessions = "Sessions", libraries = "Libraries", tasks = "Tasks", users = "Users", devices = "Devices" }
+    private enum Tab: String, CaseIterable { case sessions = "Sessions", stats = "Stats", libraries = "Libraries", tasks = "Tasks", users = "Users", devices = "Devices" }
 
     @Environment(AppModel.self) private var model
     @State private var tab: Tab = .sessions
@@ -21,6 +21,7 @@ struct DashboardView: View {
                 else if !loaded { HStack { ProgressView(); Text("Loading…").foregroundStyle(Theme.muted) } }
                 switch tab {
                 case .sessions: sessions
+                case .stats: StatsSection()
                 case .libraries: libraries
                 case .tasks: tasks
                 case .users: users
@@ -52,6 +53,7 @@ struct DashboardView: View {
         let path: String
         switch tab {
         case .sessions: path = "/Sessions"
+        case .stats: loaded = true; return
         case .libraries: path = "/Library/VirtualFolders"
         case .tasks: path = "/ScheduledTasks"
         case .users: path = "/Users"
@@ -84,7 +86,7 @@ struct DashboardView: View {
             ForEach(playing.indices, id: \.self) { index in sessionCard(playing[index]) }
         }
         Section {
-            Toggle("Show idle sessions (\(idle.count))", isOn: $showIdle)
+            Toggle("Show idle sessions (\(idle.count))", isOn: $showIdle).tint(.green)
             if showIdle {
                 ForEach(idle.indices, id: \.self) { index in
                     let row = idle[index]
@@ -201,5 +203,72 @@ struct DashboardView: View {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
         return formatter.localizedString(for: date, relativeTo: Date())
+    }
+}
+
+
+/// Watch stats from the Playback Reporting plugin, as on the desktop dashboard.
+private struct StatsSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var days = 30
+    @State private var totals: [String] = []
+    @State private var people: [[String]] = []
+    @State private var movies: [[String]] = []
+    @State private var shows: [[String]] = []
+    @State private var clients: [[String]] = []
+    @State private var methods: [[String]] = []
+    @State private var recent: [[String]] = []
+    @State private var state = "Loading…"
+
+    var body: some View {
+        Section {
+            Picker("Range", selection: $days) { Text("7 days").tag(7); Text("30 days").tag(30); Text("90 days").tag(90); Text("All time").tag(0) }.pickerStyle(.segmented)
+        }
+        .task(id: days) { await load() }
+        if totals.isEmpty { Section { Text(state).foregroundStyle(Theme.muted) } }
+        else {
+            Section("Overview") {
+                stat("Plays", totals[0]); stat("Watch time", hours(totals[1])); stat("People", totals[2]); stat("Movies watched", totals[4]); stat("Episodes watched", totals[5])
+            }
+            list("Top viewers", people) { "\($0[1]) plays · \(hours($0[2]))" } name: { $0[0] }
+            list("Top movies", movies) { "\($0[2]) plays" } name: { $0[1] }
+            list("Top shows", shows) { "\($0[2]) plays" } name: { $0[1] }
+            list("Apps", clients) { "\($0[1]) plays" } name: { $0[0] }
+            list("Play methods", methods) { "\($0[1]) plays" } name: { $0[0] }
+            list("Recent", recent) { "\($0[1]) · \($0[5]) · \($0[6])" } name: { $0[4] }
+        }
+    }
+
+    private func stat(_ name: String, _ value: String) -> some View { HStack { Text(name); Spacer(); Text(value).foregroundStyle(Theme.muted) } }
+    private func hours(_ seconds: String) -> String { let s = Double(seconds) ?? 0; return s >= 3600 ? String(format: "%.1f h", s / 3600) : "\(Int(s / 60)) min" }
+
+    @ViewBuilder
+    private func list(_ title: String, _ rows: [[String]], detail: @escaping ([String]) -> String, name: @escaping ([String]) -> String) -> some View {
+        if !rows.isEmpty {
+            Section(title) {
+                ForEach(rows.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 2) { Text(name(rows[index])).lineLimit(1); Text(detail(rows[index])).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
+                }
+            }
+        }
+    }
+
+    private func load() async {
+        guard let client = model.client else { return }
+        let where_ = days > 0 ? "WHERE DateCreated >= datetime('now', 'localtime', '-\(days) days')" : "WHERE 1 = 1"
+        let seconds = "SUM(CASE WHEN PlayDuration BETWEEN 0 AND 172800 THEN PlayDuration ELSE 0 END)"
+        let sum = "CAST(\(seconds) AS TEXT)"
+        do {
+            async let t = client.playbackQuery("SELECT COUNT(*), \(sum), COUNT(DISTINCT UserId), COUNT(DISTINCT ItemId), COUNT(DISTINCT CASE WHEN ItemType = 'Movie' THEN ItemId END), COUNT(DISTINCT CASE WHEN ItemType = 'Episode' THEN ItemId END) FROM PlaybackActivity \(where_)")
+            async let p = client.playbackQuery("SELECT UserId, COUNT(*), \(sum) FROM PlaybackActivity \(where_) GROUP BY UserId ORDER BY \(seconds) DESC LIMIT 8")
+            async let m = client.playbackQuery("SELECT ItemId, ItemName, COUNT(*) AS plays FROM PlaybackActivity \(where_) AND ItemType = 'Movie' GROUP BY ItemId ORDER BY plays DESC LIMIT 10")
+            async let sh = client.playbackQuery("SELECT MAX(ItemId), substr(ItemName, 1, instr(ItemName, ' - s') - 1) AS series, COUNT(*) AS plays FROM PlaybackActivity \(where_) AND ItemType = 'Episode' AND instr(ItemName, ' - s') > 1 GROUP BY series ORDER BY plays DESC LIMIT 10")
+            async let c = client.playbackQuery("SELECT ClientName, COUNT(*) AS plays FROM PlaybackActivity \(where_) GROUP BY ClientName ORDER BY plays DESC LIMIT 8")
+            async let me = client.playbackQuery("SELECT CASE WHEN PlaybackMethod LIKE 'Transcode%' THEN 'Transcode' ELSE PlaybackMethod END AS method, COUNT(*) AS plays FROM PlaybackActivity \(where_) GROUP BY method ORDER BY plays DESC")
+            async let r = client.playbackQuery("SELECT DateCreated, UserId, ItemId, ItemType, ItemName, PlaybackMethod, ClientName FROM PlaybackActivity \(where_) ORDER BY DateCreated DESC LIMIT 15")
+            let (tt, pp, mm, ss, cc, mt, rr) = try await (t, p, m, sh, c, me, r)
+            totals = tt.first ?? []; people = pp; movies = mm; shows = ss; clients = cc; methods = mt; recent = rr
+            if totals.count < 6 { totals = []; state = "No plays recorded yet." }
+        } catch { totals = []; state = "Couldn't load stats: \((error as? APIError)?.message ?? error.localizedDescription)" }
     }
 }

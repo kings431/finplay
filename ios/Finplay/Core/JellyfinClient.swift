@@ -287,7 +287,7 @@ final class JellyfinClient: @unchecked Sendable {
     func item(_ id: String) async throws -> Item {
         try await get("/Users/\(userId)/Items/\(id)", query: [
             "UserId": userId,
-            "Fields": "Overview,Genres,People,Studios,MediaSources,MediaStreams,OfficialRating,CommunityRating,CriticRating,RunTimeTicks,ChildCount,Taglines,PremiereDate,EndDate,Status",
+            "Fields": "Overview,Genres,People,Studios,MediaSources,MediaStreams,OfficialRating,CommunityRating,CriticRating,RunTimeTicks,ChildCount,Taglines,PremiereDate,EndDate,Status,Trickplay",
         ])
     }
 
@@ -469,6 +469,14 @@ final class JellyfinClient: @unchecked Sendable {
     func adminJSON(_ method: String = "GET", _ path: String, query: [String: String] = [:]) async throws -> Any {
         let data = try await send(method, path, query: query, signOutOn401: false)
         return data.isEmpty ? [:] : ((try? JSONSerialization.jsonObject(with: data)) ?? [:])
+    }
+
+    /// Admin only: a read-only query against the Playback Reporting plugin's table.
+    func playbackQuery(_ sql: String) async throws -> [[String]] {
+        let data = try await send("POST", "/user_usage_stats/submit_custom_query", body: ["CustomQueryString": sql, "ReplaceUserId": true], timeout: 60, signOutOn401: false)
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        if let message = object?["message"] as? String, !message.isEmpty { throw APIError(status: 0, message: message) }
+        return ((object?["results"] as? [[Any]]) ?? [])?.map { $0.map { "\($0)" } } ?? []
     }
 
     func isAdministrator() async -> Bool {
