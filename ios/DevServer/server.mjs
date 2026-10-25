@@ -7,6 +7,7 @@
 // make the test video under .cache/.
 
 import http from "node:http";
+import crypto from "node:crypto";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
@@ -324,6 +325,20 @@ const server = http.createServer(async (req, res) => {
         { Id: "s3", DeviceId: "tv3", DeviceName: "Bedroom TV", Client: "Jellyfin for Tizen", UserId: USER.Id, UserName: "demo", SupportsRemoteControl: false },
       ]);
     }
+    if (path === "/debug/push") {
+      for (const socket of sockets) sendFrame(socket, JSON.stringify(body));
+      return send(res, 200, { sent: sockets.size });
+    }
+    if (path === "/SyncPlay/List") return send(res, 200, [{ GroupId: "g1", GroupName: "Movie night", State: "Idle", Participants: ["alex"] }]);
+    if (req.method === "POST" && path.startsWith("/SyncPlay/")) {
+      console.log("SYNCPLAY", path, JSON.stringify(body));
+      const action = path.split("/").pop();
+      if (action === "New" || action === "Join") {
+        const data = { GroupId: "g1", GroupName: body.GroupName || "Movie night", State: "Idle", Participants: ["demo"] };
+        for (const socket of sockets) sendFrame(socket, JSON.stringify({ MessageType: "SyncPlayGroupUpdate", Data: { Type: "GroupJoined", GroupId: "g1", Data: data } }));
+      }
+      return send(res, 204);
+    }
     if (req.method === "POST" && path.startsWith("/Sessions/")) return send(res, 204);
     if (req.method === "POST" && (path.startsWith("/LiveStreams/") || path.startsWith("/UserFavoriteItems") || path.startsWith("/UserPlayedItems"))) {
       const target = byId.get(path.split("/").pop());
@@ -338,4 +353,35 @@ const server = http.createServer(async (req, res) => {
     return send(res, 500, String(err));
   }
 });
+const sockets = new Set();
+
+function sendFrame(socket, text) {
+  const payload = Buffer.from(text);
+  let header;
+  if (payload.length < 126) header = Buffer.from([0x81, payload.length]);
+  else { header = Buffer.alloc(4); header[0] = 0x81; header[1] = 126; header.writeUInt16BE(payload.length, 2); }
+  socket.write(Buffer.concat([header, payload]));
+}
+
+server.on("upgrade", (req, socket) => {
+  const key = req.headers["sec-websocket-key"];
+  if (!key || !req.url.startsWith("/socket")) return socket.destroy();
+  const accept = crypto.createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+  sockets.add(socket);
+  console.log("WS open");
+  sendFrame(socket, JSON.stringify({ MessageType: "ForceKeepAlive", Data: 60 }));
+  socket.on("data", (buffer) => {
+    // Client frames are masked; read just enough to log what the app sends.
+    if ((buffer[0] & 0x0f) === 8) { socket.end(); return; }
+    let length = buffer[1] & 0x7f, offset = 2;
+    if (length === 126) { length = buffer.readUInt16BE(2); offset = 4; }
+    const mask = buffer.subarray(offset, offset + 4);
+    const data = Buffer.from(buffer.subarray(offset + 4, offset + 4 + length)).map((byte, i) => byte ^ mask[i % 4]);
+    console.log("WS message", data.toString().slice(0, 120));
+  });
+  socket.on("close", () => sockets.delete(socket));
+  socket.on("error", () => sockets.delete(socket));
+});
+
 server.listen(PORT, () => console.log(`Mock Jellyfin on http://localhost:${PORT}`));

@@ -11,23 +11,39 @@ final class PlaybackModel {
 
     /// Plays a title. A series plays its next episode, a season its first unwatched, a playlist or
     /// collection its first entry.
-    func play(_ item: Item, fromStart: Bool = false, mediaSourceId: String? = nil) {
-        Task { @MainActor in await start(item, fromStart: fromStart, mediaSourceId: mediaSourceId) }
+    /// `locally` skips the redirects to a watch-together room or another device (those start it here);
+    /// `paused` loads it without playing, for a room that will say when to start.
+    func play(_ item: Item, fromStart: Bool = false, mediaSourceId: String? = nil, startAt: Double? = nil, locally: Bool = false, paused: Bool = false) {
+        Task { @MainActor in await start(item, fromStart: fromStart, mediaSourceId: mediaSourceId, startAt: startAt, locally: locally, paused: paused) }
     }
 
     @MainActor
-    private func start(_ item: Item, fromStart: Bool, mediaSourceId: String?) async {
+    private func start(_ item: Item, fromStart: Bool, mediaSourceId: String?, startAt: Double?, locally: Bool, paused: Bool) async {
         guard let model, let client = model.client, !busy, session == nil else { return }
         busy = true
         defer { busy = false }
         do {
             let target = try await resolve(item, client: client)
-            let begin = fromStart || target.isChannel ? 0 : (target.canResume ? target.resumeSeconds : 0)
+            if !locally {
+                if model.sync.group != nil {
+                    await model.sync.playTogether(target, startAt: startAt, fromStart: fromStart)
+                    return
+                }
+                if let device = model.remote.target {
+                    let seconds = startAt ?? (fromStart || target.isChannel ? 0 : (target.canResume ? target.resumeSeconds : 0))
+                    do {
+                        try await model.remote.play(target, startTicks: Int64(seconds * 10_000_000))
+                        model.say("Playing on \(device.deviceName ?? "that device")")
+                    } catch { model.say("Couldn't start that on \(device.deviceName ?? "that device").") }
+                    return
+                }
+            }
+            let begin = startAt ?? (fromStart || target.isChannel ? 0 : (target.canResume ? target.resumeSeconds : 0))
             let made = PlayerSession(client: client, settings: model.settings, item: target)
             made.onEnd = { [weak self] in Task { @MainActor in self?.session = nil } }
             made.onNext = { [weak made] next in Task { await made?.retarget(to: next) } }
             session = made
-            await made.start(at: begin, mediaSourceId: mediaSourceId)
+            await made.start(at: begin, mediaSourceId: mediaSourceId, autoplay: !paused)
             // No server to reach: a downloaded copy still plays.
             if made.error != nil, let local = DownloadManager.shared.playableURL(for: target.id) {
                 let resume = DownloadManager.shared.record(for: target.id)?.positionSeconds ?? 0

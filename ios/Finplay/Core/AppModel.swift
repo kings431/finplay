@@ -8,6 +8,9 @@ final class AppModel {
     let accounts = AccountStore()
     let settings = AppSettings()
     let playback: PlaybackModel
+    let socket = LiveSocket()
+    let remote = RemoteModel()
+    let sync = SyncPlayModel()
 
     /// A line shown briefly over the app ("Added to favorites").
     var toast: String?
@@ -17,6 +20,11 @@ final class AppModel {
     init() {
         playback = PlaybackModel()
         playback.model = self
+        remote.model = self
+        sync.model = self
+        remote.listen(socket: socket)
+        sync.listen(socket: socket)
+        socket.onOpen = { [weak self] in Task { await self?.client?.reportCapabilities() } }
         URLCache.shared = URLCache(memoryCapacity: 80 * 1024 * 1024, diskCapacity: 600 * 1024 * 1024)
     }
 
@@ -30,6 +38,16 @@ final class AppModel {
         }
         clients[account.id] = made
         return made
+    }
+
+    /// Keeps the push socket on for the account in use, and off when nobody is signed in.
+    func connectSocket() {
+        guard let url = client?.socketURL() else {
+            socket.stop()
+            remote.choose(nil)
+            return
+        }
+        socket.start(url: url)
     }
 
     @MainActor

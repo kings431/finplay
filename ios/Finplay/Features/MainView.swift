@@ -42,7 +42,7 @@ struct MainView: View {
         Group {
             if sizeClass == .regular { SidebarLayout(selection: $selection) } else { TabLayout(selection: $selection) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerBar() }
+        .overlay(alignment: .bottom) { MiniPlayerBar() }
     }
 }
 

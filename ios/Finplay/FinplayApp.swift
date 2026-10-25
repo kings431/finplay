@@ -28,17 +28,18 @@ struct RootView: View {
                 SignInView()
             }
         }
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: .top) {
             if let toast = model.toast {
                 Text(toast)
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 16).padding(.vertical, 10)
                     .background(.ultraThinMaterial, in: Capsule())
-                    .padding(.bottom, 100)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .padding(.top, 56)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.toast)
+        .task(id: model.accounts.current?.id) { model.connectSocket() }
         .fullScreenCover(item: $playback.session) { session in
             PlayerScreen(session: session)
                 .environment(model)

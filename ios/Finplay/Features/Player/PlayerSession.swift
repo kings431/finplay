@@ -48,6 +48,7 @@ final class PlayerSession: Identifiable {
     @ObservationIgnored private var pendingSeek: Double?
     @ObservationIgnored private var scrubbing = false
     @ObservationIgnored private var ended = false
+    @ObservationIgnored private var startPaused = false
 
     init(client: JellyfinClient, settings: AppSettings, item: Item) {
         self.client = client
@@ -66,7 +67,8 @@ final class PlayerSession: Identifiable {
 
     // MARK: Starting
 
-    func start(at seconds: Double, mediaSourceId: String? = nil) async {
+    func start(at seconds: Double, mediaSourceId: String? = nil, autoplay: Bool = true) async {
+        startPaused = !autoplay
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
             try AVAudioSession.sharedInstance().setActive(true)
@@ -131,7 +133,7 @@ final class PlayerSession: Identifiable {
             observeEnd(of: playerItem)
             pendingSeek = seconds > 0 ? seconds : nil
             player.replaceCurrentItem(with: playerItem)
-            player.playImmediately(atRate: speed)
+            if startPaused { player.pause() } else { player.playImmediately(atRate: speed) }
             updateNowPlaying()
         } catch {
             self.error = error.localizedDescription
