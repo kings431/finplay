@@ -1,0 +1,135 @@
+import SwiftUI
+
+/// The places you can go. On an iPhone they're tabs; on an iPad, a sidebar.
+enum Destination: Hashable, CaseIterable, Identifiable {
+    case home, library, liveTV, search, playlists, downloads, playOn, together, settings
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .home: "Home"
+        case .library: "Library"
+        case .liveTV: "Live TV"
+        case .search: "Search"
+        case .playlists: "Playlists"
+        case .downloads: "Downloads"
+        case .playOn: "Play on"
+        case .together: "Watch together"
+        case .settings: "Settings"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .home: "house.fill"
+        case .library: "square.grid.2x2.fill"
+        case .liveTV: "tv.fill"
+        case .search: "magnifyingglass"
+        case .playlists: "music.note.list"
+        case .downloads: "arrow.down.circle.fill"
+        case .playOn: "airplayvideo"
+        case .together: "person.2.fill"
+        case .settings: "gearshape.fill"
+        }
+    }
+}
+
+struct MainView: View {
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var selection: Destination = .home
+
+    var body: some View {
+        Group {
+            if sizeClass == .regular { SidebarLayout(selection: $selection) } else { TabLayout(selection: $selection) }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerBar() }
+    }
+}
+
+private struct TabLayout: View {
+    @Binding var selection: Destination
+
+    var body: some View {
+        TabView(selection: $selection) {
+            ForEach([Destination.home, .library, .liveTV, .search], id: \.self) { destination in
+                NavigationStack { DestinationView(destination: destination) }
+                    .tabItem { Label(destination.title, systemImage: destination.symbol) }
+                    .tag(destination)
+            }
+            NavigationStack { MoreView() }
+                .tabItem { Label("More", systemImage: "ellipsis") }
+                .tag(Destination.settings)
+        }
+    }
+}
+
+private struct SidebarLayout: View {
+    @Binding var selection: Destination
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        NavigationSplitView {
+            List(selection: Binding<Destination?>(get: { selection }, set: { if let value = $0 { selection = value } })) {
+                Section {
+                    ForEach([Destination.home, .library, .liveTV, .search], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+                Section("You") {
+                    ForEach([Destination.playlists, .downloads, .playOn, .together, .settings], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                }
+            }
+            .navigationTitle("Finplay")
+        } detail: {
+            NavigationStack { DestinationView(destination: selection) }
+                .id(selection)
+        }
+    }
+}
+
+struct DestinationView: View {
+    let destination: Destination
+
+    var body: some View {
+        Group {
+            switch destination {
+            case .home: HomeView()
+            case .library: LibraryListView()
+            case .liveTV: LiveTVView()
+            case .search: SearchView()
+            case .playlists: PlaylistsView()
+            case .downloads: DownloadsView()
+            case .playOn: PlayOnView()
+            case .together: TogetherView()
+            case .settings: SettingsView()
+            }
+        }
+        .finplayDestinations()
+    }
+}
+
+private struct MoreView: View {
+    var body: some View {
+        List {
+            ForEach([Destination.playlists, .downloads, .playOn, .together, .settings], id: \.self) { destination in
+                NavigationLink { DestinationView(destination: destination) } label: { Label(destination.title, systemImage: destination.symbol) }
+            }
+        }
+        .navigationTitle("More")
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+    }
+}
+
+extension View {
+    /// Teaches a navigation stack where every `Route` goes.
+    func finplayDestinations() -> some View {
+        navigationDestination(for: Route.self) { route in
+            switch route {
+            case .item(let item): DetailView(item: item)
+            case .library(let library): LibraryView(library: library)
+            case .person(let name, let id): PersonView(name: name, id: id)
+            case .playlist(let playlist): PlaylistView(playlist: playlist)
+            case .genre(let libraryId, let name, let types): GenreView(libraryId: libraryId, name: name, types: types)
+            }
+        }
+    }
+}

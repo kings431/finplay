@@ -1,0 +1,60 @@
+import Foundation
+import Observation
+
+/// Starts playback and holds the one player that is on screen.
+@Observable
+final class PlaybackModel {
+    weak var model: AppModel?
+    /// Non-nil while the player is up.
+    var session: PlayerSession?
+    private(set) var busy = false
+
+    /// Plays a title. A series plays its next episode, a season its first unwatched, a playlist or
+    /// collection its first entry.
+    func play(_ item: Item, fromStart: Bool = false, mediaSourceId: String? = nil) {
+        Task { @MainActor in await start(item, fromStart: fromStart, mediaSourceId: mediaSourceId) }
+    }
+
+    @MainActor
+    private func start(_ item: Item, fromStart: Bool, mediaSourceId: String?) async {
+        guard let model, let client = model.client, !busy, session == nil else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let target = try await resolve(item, client: client)
+            let begin = fromStart || target.isChannel ? 0 : (target.canResume ? target.resumeSeconds : 0)
+            let made = PlayerSession(client: client, settings: model.settings, item: target)
+            made.onEnd = { [weak self] in Task { @MainActor in self?.session = nil } }
+            made.onNext = { [weak made] next in Task { await made?.retarget(to: next) } }
+            session = made
+            await made.start(at: begin, mediaSourceId: mediaSourceId)
+        } catch {
+            model.say(error.localizedDescription)
+        }
+    }
+
+    private func resolve(_ item: Item, client: JellyfinClient) async throws -> Item {
+        switch item.type {
+        case "Series":
+            if let next = try await client.nextUp(seriesId: item.id).first { return next }
+            let seasons = try await client.seasons(item.id)
+            guard let season = seasons.first(where: { $0.indexNumber != 0 }) ?? seasons.first,
+                  let episode = try await client.episodes(seriesId: item.id, seasonId: season.id).first else { throw APIError(status: 0, message: "Nothing to play in \(item.name).") }
+            return episode
+        case "Season":
+            let episodes = try await client.episodes(seriesId: item.seriesId ?? item.id, seasonId: item.id)
+            guard let episode = episodes.first(where: { !$0.isPlayed }) ?? episodes.first else { throw APIError(status: 0, message: "No episodes in this season.") }
+            return episode
+        case "BoxSet", "Folder", "CollectionFolder":
+            var query = JellyfinClient.ItemQuery(parentId: item.id, types: "Movie,Episode,Video", sortBy: "SortName", limit: 1, slim: false)
+            query.recursive = true
+            guard let first = try await client.items(query).items.first else { throw APIError(status: 0, message: "Nothing to play here.") }
+            return first
+        case "Playlist":
+            guard let first = try await client.playlistItems(item.id).first else { throw APIError(status: 0, message: "This playlist is empty.") }
+            return first
+        default:
+            return item
+        }
+    }
+}
