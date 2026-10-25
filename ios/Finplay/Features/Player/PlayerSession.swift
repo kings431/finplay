@@ -36,6 +36,11 @@ final class PlayerSession: Identifiable {
     var pictureInPictureActive = false
     private(set) var canPictureInPicture = false
     private(set) var isLocal = false
+    enum Engine { case av, mpv }
+    /// AVPlayer for what iOS plays natively (AirPlay, picture in picture), libmpv for everything else.
+    private(set) var engine: Engine = .av
+    @ObservationIgnored let mpv = MPVEngine()
+    @ObservationIgnored private var mpvPaused = true
 
     /// Called when the session is over (closed, or nothing more to play).
     @ObservationIgnored var onEnd: () -> Void = {}
@@ -54,10 +59,12 @@ final class PlayerSession: Identifiable {
         self.client = client
         self.settings = settings
         self.item = item
-        self.maxBitrate = settings.maxBitrate
+        // A live stream's bitrate is whatever the broadcaster sends; capping it only forces a transcode.
+        self.maxBitrate = item.isChannel ? 120_000_000 : settings.maxBitrate
         player.allowsExternalPlayback = true
         player.automaticallyWaitsToMinimizeStalling = true
         configureObservation()
+        configureMPV()
         configureRemoteCommands()
     }
 
@@ -113,6 +120,17 @@ final class PlayerSession: Identifiable {
     private func load(from seconds: Double, mediaSourceId: String?) async {
         do {
             let ticks = Int64(seconds * 10_000_000)
+            // First choice is always the file as stored, like the desktop app: AVPlayer when iOS can
+            // open it, libmpv when it can't. The server only transcodes when the bitrate limit forces it.
+            if let direct = try? await client.playbackInfo(item.id, startTicks: ticks, mediaSourceId: mediaSourceId, audioIndex: audioIndex, subtitleIndex: subtitleIndex, maxBitrate: maxBitrate, direct: true, permissive: true),
+               let chosen = direct.mediaSources.first(where: { $0.id == mediaSourceId }) ?? direct.mediaSources.first,
+               chosen.supportsDirectPlay == true, let url = client.streamURL(itemId: item.id, source: chosen, playSessionId: direct.playSessionId) {
+                info = direct
+                source = chosen
+                if let total = chosen.runTimeTicks, !isLive { duration = Double(total) / 10_000_000 } else if !isLive { duration = item.seconds }
+                if Self.avCanPlay(chosen, audioIndex: audioIndex, subtitleIndex: subtitleIndex) { playWithAV(url, from: seconds) } else { playWithMPV(url, source: chosen, from: seconds) }
+                return
+            }
             var served = try await client.playbackInfo(item.id, startTicks: ticks, mediaSourceId: mediaSourceId, audioIndex: audioIndex, subtitleIndex: subtitleIndex, maxBitrate: maxBitrate)
             guard var chosen = served.mediaSources.first(where: { $0.id == mediaSourceId }) ?? served.mediaSources.first else {
                 throw APIError(status: 0, message: "Jellyfin did not return a media source.")
@@ -125,21 +143,100 @@ final class PlayerSession: Identifiable {
             guard let url = client.streamURL(itemId: item.id, source: chosen, playSessionId: served.playSessionId) else {
                 throw APIError(status: 0, message: "Jellyfin did not return a playable stream.")
             }
+            NSLog("FINPLAY source: direct=%@ stream=%@ container=%@ transcodeURL=%@ live=%@ subproto=%@", String(describing: chosen.supportsDirectPlay), String(describing: chosen.supportsDirectStream), chosen.container ?? "-", (chosen.transcodingUrl ?? "-").replacingOccurrences(of: client.account.token, with: "TOKEN"), chosen.liveStreamId ?? "-", chosen.transcodingSubProtocol ?? "-")
             info = served
             source = chosen
             if let total = chosen.runTimeTicks, !isLive { duration = Double(total) / 10_000_000 } else if !isLive { duration = item.seconds }
-            // Every request for this stream (playlists and segments too) carries the token, not just the first.
-            let headers = ["Authorization": JellyfinClient.authorization(deviceId: client.deviceId, token: client.account.token)]
-            let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-            let playerItem = AVPlayerItem(asset: asset)
-            observeEnd(of: playerItem)
-            pendingSeek = seconds > 0 ? seconds : nil
-            player.replaceCurrentItem(with: playerItem)
-            if startPaused { player.pause() } else { player.playImmediately(atRate: speed) }
-            updateNowPlaying()
+            playWithAV(url, from: seconds)
         } catch {
             self.error = error.localizedDescription
             buffering = false
+        }
+    }
+
+    private func playWithAV(_ url: URL, from seconds: Double) {
+        useEngine(.av)
+        // Every request for this stream (playlists and segments too) carries the token, not just the first.
+        let headers = ["Authorization": JellyfinClient.authorization(deviceId: client.deviceId, token: client.account.token)]
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
+        let playerItem = AVPlayerItem(asset: asset)
+        observeEnd(of: playerItem)
+        pendingSeek = seconds > 0 ? seconds : nil
+        player.replaceCurrentItem(with: playerItem)
+        if startPaused { player.pause() } else { player.playImmediately(atRate: speed) }
+        updateNowPlaying()
+    }
+
+    private func playWithMPV(_ url: URL, source: MediaSource, from seconds: Double) {
+        useEngine(.mpv)
+        buffering = true
+        let audioId = audioIndex.flatMap { index in source.audioStreams.firstIndex { $0.index == index } }.map { $0 + 1 }
+        var subtitleId: Int?
+        var external: [URL] = []
+        if let index = subtitleIndex, index >= 0, let position = source.subtitleStreams.firstIndex(where: { $0.index == index }) {
+            let stream = source.subtitleStreams[position]
+            if stream.isExternal == true, let path = stream.deliveryUrl, let link = URL(string: path.hasPrefix("http") ? path : client.server + path) { external = [link] }
+            else { subtitleId = position + 1 }
+        }
+        mpv.load(url, at: seconds, headers: [], paused: startPaused, speed: speed, audio: audioId, subtitle: subtitleId, externalSubtitles: external)
+        updateNowPlaying()
+    }
+
+    /// Switches which player is driving, quietly stopping the other.
+    private func useEngine(_ next: Engine) {
+        guard engine != next else { return }
+        engine = next
+        if next == .mpv { player.pause(); player.replaceCurrentItem(with: nil) } else { mpv.stop() }
+    }
+
+    /// Whether AVPlayer can open this exact file: iOS reads MP4 and MOV with H.264 or HEVC video.
+    static func avCanPlay(_ source: MediaSource, audioIndex: Int?, subtitleIndex: Int?) -> Bool {
+        let containers = Set((source.container ?? "").lowercased().split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) })
+        guard !containers.isDisjoint(with: ["mp4", "m4v", "mov"]) else { return false }
+        guard let video = source.video, ["h264", "hevc"].contains((video.codec ?? "").lowercased()) else { return false }
+        let audio = source.audioStreams.first { $0.index == audioIndex } ?? source.audioStreams.first { $0.isDefault == true } ?? source.audioStreams.first
+        guard let codec = audio?.codec?.lowercased() else { return true }
+        guard ["aac", "ac3", "eac3", "mp3", "alac"].contains(codec) else { return false }
+        // Picture subtitles can't be shown by AVPlayer from a plain file.
+        return !source.subtitleStreams.contains { $0.isTextSubtitleStream == false && $0.index == subtitleIndex }
+    }
+
+    private func configureMPV() {
+        mpv.onPosition = { [weak self] value in
+            guard let self, engine == .mpv, !scrubbing, value.isFinite else { return }
+            position = value
+        }
+        mpv.onDuration = { [weak self] value in
+            guard let self, engine == .mpv, !isLive, value > 0 else { return }
+            duration = value
+        }
+        mpv.onPause = { [weak self] paused in
+            guard let self, engine == .mpv else { return }
+            mpvPaused = paused
+            isPlaying = !paused
+            if !paused, !started, !buffering { started = true; reportStart() }
+        }
+        mpv.onBuffering = { [weak self] waiting in
+            guard let self, engine == .mpv else { return }
+            buffering = waiting
+        }
+        mpv.onLoaded = { [weak self] in
+            guard let self, engine == .mpv else { return }
+            buffering = false
+            if !mpvPaused, !started { started = true; reportStart() }
+        }
+        NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification).sink { [weak self] _ in
+            guard let self, engine == .mpv else { return }
+            mpv.setVideoEnabled(false)
+        }.store(in: &cancellables)
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).sink { [weak self] _ in
+            guard let self, engine == .mpv else { return }
+            mpv.setVideoEnabled(true)
+        }.store(in: &cancellables)
+        mpv.onEnd = { [weak self] failure in
+            guard let self, engine == .mpv, !ended else { return }
+            if let failure { error = "This couldn't be played (\(failure))."; buffering = false }
+            else { finished = true; Task { await self.finish(playNext: true) } }
         }
     }
 
@@ -180,6 +277,10 @@ final class PlayerSession: Identifiable {
             guard let self, let status else { return }
             if status == .failed {
                 error = player.currentItem?.error?.localizedDescription ?? "This couldn't be played."
+                if let item = player.currentItem {
+                    let events = item.errorLog()?.events.suffix(3).map { "\($0.errorStatusCode) \($0.errorComment ?? "") \($0.uri ?? "")" } ?? []
+                    NSLog("FINPLAY player failed: %@ | %@ | %@", String(describing: item.error), events.joined(separator: " ; "), String(describing: (item.asset as? AVURLAsset)?.url.absoluteString.replacingOccurrences(of: self.client.account.token, with: "TOKEN")))
+                }
                 buffering = false
             } else if status == .readyToPlay {
                 if let seek = pendingSeek, !isLive {
@@ -225,12 +326,21 @@ final class PlayerSession: Identifiable {
     // MARK: Controls
 
     func togglePlay() {
-        if isPlaying { player.pause() } else { player.playImmediately(atRate: speed) }
+        if isPlaying { pause() } else { resume() }
     }
+
+    func pause() { if engine == .mpv { mpv.setPaused(true) } else { player.pause() } }
+    func resume() { if engine == .mpv { mpv.setPaused(false) } else { player.playImmediately(atRate: speed) } }
 
     func seek(to seconds: Double) {
         let target = min(max(0, seconds), duration > 0 ? duration : seconds)
         position = target
+        if engine == .mpv {
+            mpv.seek(to: target)
+            Task { await reportProgress(event: "progress") }
+            updateNowPlaying()
+            return
+        }
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             guard let self else { return }
             Task { await self.reportProgress(event: "progress") }
@@ -245,7 +355,7 @@ final class PlayerSession: Identifiable {
 
     func setSpeed(_ value: Float) {
         speed = value
-        if isPlaying { player.rate = value }
+        if engine == .mpv { mpv.setSpeed(value) } else if isPlaying { player.rate = value }
     }
 
     /// Restarts the stream with other audio, subtitles or quality, keeping the place.
@@ -336,7 +446,8 @@ final class PlayerSession: Identifiable {
     private func finish(playNext: Bool) async {
         guard !ended else { return }
         ended = true
-        player.pause()
+        pause()
+        mpv.stop()
         await report(event: "stop")
         if let playSession = info?.playSessionId { await client.stopEncoding(playSessionId: playSession) }
         if let live = source?.liveStreamId { await client.closeLiveStream(live) }
@@ -355,8 +466,8 @@ final class PlayerSession: Identifiable {
 
     private func configureRemoteCommands() {
         let center = MPRemoteCommandCenter.shared()
-        center.playCommand.addTarget { [weak self] _ in self?.player.playImmediately(atRate: self?.speed ?? 1); return .success }
-        center.pauseCommand.addTarget { [weak self] _ in self?.player.pause(); return .success }
+        center.playCommand.addTarget { [weak self] _ in self?.resume(); return .success }
+        center.pauseCommand.addTarget { [weak self] _ in self?.pause(); return .success }
         center.togglePlayPauseCommand.addTarget { [weak self] _ in self?.togglePlay(); return .success }
         center.skipForwardCommand.preferredIntervals = [30]
         center.skipForwardCommand.addTarget { [weak self] _ in self?.skip(30); return .success }

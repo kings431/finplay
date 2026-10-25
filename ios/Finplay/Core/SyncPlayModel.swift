@@ -172,7 +172,7 @@ final class SyncPlayModel {
                 try? await Task.sleep(for: .milliseconds(250))
             }
             guard let session = model.playback.session, session.item.id == item.id, session.duration > 0 else { throw APIError(status: 0, message: "The title didn't start in time.") }
-            session.player.pause()
+            session.pause()
             expect(paused: true, position: Double(ticks) / 10_000_000)
             try await client.sync("Ready", body: body())
         } catch {
@@ -204,21 +204,21 @@ final class SyncPlayModel {
                     try? await Task.sleep(for: .seconds(delay))
                     if Task.isCancelled { return }
                     self?.expect(paused: false, position: position)
-                    session?.player.playImmediately(atRate: session?.speed ?? 1)
+                    session?.resume()
                 })
             } else {
                 let caughtUp = position - delay
                 expect(paused: false, position: caughtUp)
                 session.seek(to: caughtUp)
-                session.player.playImmediately(atRate: session.speed)
+                session.resume()
             }
         case "Pause":
             expect(paused: true, position: position)
-            session.player.pause()
+            session.pause()
             session.seek(to: position)
         case "Seek":
             expect(paused: true, position: position, quiet: 3)
-            session.player.pause()
+            session.pause()
             session.seek(to: position)
             scheduled.append(Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .milliseconds(600))

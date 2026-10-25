@@ -22,6 +22,29 @@ private struct PlayerLayerView: UIViewRepresentable {
     func updateUIView(_ view: LayerView, context: Context) {}
 }
 
+/// The video drawn by libmpv, for the files AVPlayer can't open.
+private struct MPVLayerView: UIViewRepresentable {
+    let session: PlayerSession
+
+    final class Host: UIView {
+        var video: CALayer?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            video?.frame = bounds
+        }
+    }
+
+    func makeUIView(context: Context) -> Host {
+        let view = Host()
+        view.backgroundColor = .black
+        view.video = session.mpv.layer
+        view.layer.addSublayer(session.mpv.layer)
+        return view
+    }
+
+    func updateUIView(_ view: Host, context: Context) {}
+}
+
 /// The AirPlay button.
 private struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
@@ -45,7 +68,7 @@ struct PlayerScreen: View {
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            PlayerLayerView(session: session).ignoresSafeArea()
+            if session.engine == .mpv { MPVLayerView(session: session).ignoresSafeArea() } else { PlayerLayerView(session: session).ignoresSafeArea() }
 
             Color.clear.contentShape(Rectangle())
                 .onTapGesture { toggleControls() }
@@ -111,7 +134,7 @@ struct PlayerScreen: View {
             Spacer()
             if !session.note.isEmpty { Text(session.note).font(.footnote).foregroundStyle(.white.opacity(0.75)) }
             RoutePicker().frame(width: 40, height: 40)
-            if session.canPictureInPicture {
+            if session.canPictureInPicture && session.engine == .av {
                 Button { session.togglePictureInPicture(); wake() } label: { Image(systemName: "pip.enter").font(.title3).frame(width: 40, height: 40) }
             }
             optionsMenu

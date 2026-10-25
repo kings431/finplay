@@ -396,10 +396,28 @@ final class JellyfinClient: @unchecked Sendable {
         ]
     }
 
-    func playbackInfo(_ itemId: String, startTicks: Int64, mediaSourceId: String? = nil, audioIndex: Int? = nil, subtitleIndex: Int? = nil, maxBitrate: Int, direct: Bool = true) async throws -> PlaybackInfo {
+    /// What libmpv plays as stored: nearly everything. Mirrors the desktop app's profile so the server
+    /// direct plays whatever mpv can open and only transcodes when the bitrate limit says so.
+    static func mpvProfile(maxBitrate: Int) -> [String: Any] {
+        let containers = "mkv,matroska,mp4,m4v,mov,avi,mpeg,mpg,ts,m2ts,mts,m2t,mpegts,wmv,asf,flv,webm,ogv,ogm,3gp,vob,divx,xvid,rmvb,wtv,iso"
+        let subtitles = ["srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgs", "pgssub", "dvdsub", "dvbsub", "sub", "idx", "mov_text", "text", "microdvd", "ttml", "smi"]
+        return [
+            "MaxStreamingBitrate": maxBitrate, "MaxStaticBitrate": maxBitrate, "MusicStreamingTranscodingBitrate": 384_000,
+            "DirectPlayProfiles": [["Container": containers, "Type": "Video"], ["Container": "mp3,aac,flac,alac,m4a,ogg,oga,opus,wav,wma,aiff", "Type": "Audio"]],
+            "TranscodingProfiles": [
+                ["Container": "ts", "Type": "Video", "VideoCodec": "h264", "AudioCodec": "aac", "Protocol": "hls", "Context": "Streaming", "MaxAudioChannels": "8", "MinSegments": 1, "BreakOnNonKeyFrames": true],
+                ["Container": "mp3", "Type": "Audio", "AudioCodec": "mp3", "Protocol": "http", "Context": "Streaming"],
+            ],
+            "ContainerProfiles": [], "CodecProfiles": [],
+            "SubtitleProfiles": subtitles.flatMap { [["Format": $0, "Method": "Embed"], ["Format": $0, "Method": "External"]] },
+            "ResponseProfiles": [],
+        ]
+    }
+
+    func playbackInfo(_ itemId: String, startTicks: Int64, mediaSourceId: String? = nil, audioIndex: Int? = nil, subtitleIndex: Int? = nil, maxBitrate: Int, direct: Bool = true, permissive: Bool = false) async throws -> PlaybackInfo {
         var body: [String: Any] = [
             "UserId": userId, "MaxStreamingBitrate": maxBitrate, "StartTimeTicks": startTicks, "AutoOpenLiveStream": true, "EnableDirectPlay": direct,
-            "EnableDirectStream": direct, "EnableTranscoding": true, "DeviceProfile": Self.deviceProfile(maxBitrate: maxBitrate),
+            "EnableDirectStream": direct, "EnableTranscoding": true, "DeviceProfile": permissive ? Self.mpvProfile(maxBitrate: maxBitrate) : Self.deviceProfile(maxBitrate: maxBitrate),
         ]
         if let mediaSourceId { body["MediaSourceId"] = mediaSourceId }
         if let audioIndex, audioIndex >= 0 { body["AudioStreamIndex"] = audioIndex }

@@ -41,6 +41,10 @@ Sign in from the simulator at `http://localhost:8096` as `demo` / `demo`. `POST 
 
 On iPhone the app uses tabs with a More list; on iPad it uses a sidebar.
 
+## Playback
+
+Finplay plays files as stored, like the desktop app. AVPlayer handles what iOS opens natively (MP4/MOV with H.264 or HEVC; gives AirPlay and Picture in Picture). Everything else (MKV, AVI, MPEG-TS and live TV, DTS/TrueHD, picture subtitles) goes to libmpv through [MPVKit](https://github.com/mpvkit/MPVKit), direct play with no server transcode. The server only transcodes (HLS to AVPlayer) when the quality limit in Settings forces it. Swift Package Manager fetches MPVKit the first time you build.
+
 ## Not yet verified
 
 Only the mock server has been exercised. Still to check against a real server and device: HEVC/fMP4 transcode profiles, background download resume after the app is killed, Picture in Picture and AirPlay hardware routing, and signing for a physical device.

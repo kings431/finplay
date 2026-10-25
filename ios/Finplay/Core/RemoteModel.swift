@@ -101,8 +101,8 @@ final class RemoteModel {
             Task { @MainActor in
                 guard let session = model.playback.session else { return }
                 switch command {
-                case "Pause": session.player.pause()
-                case "Unpause": session.player.playImmediately(atRate: session.speed)
+                case "Pause": session.pause()
+                case "Unpause": session.resume()
                 case "PlayPause": session.togglePlay()
                 case "Stop": await session.closeStream()
                 case "Seek": session.seek(to: Double((object["SeekPositionTicks"] as? NSNumber)?.int64Value ?? 0) / 10_000_000)
