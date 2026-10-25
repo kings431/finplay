@@ -15,3 +15,10 @@ src-tauri/gen
 # mpv is downloaded into the Windows and macOS bundles by CI
 src-tauri/mpv/
 src-tauri/libmpv/
+
+# iOS: dev server test video and Xcode output
+ios/DevServer/.cache/
+ios/build/
+ios/*.xcodeproj
+ios/DerivedData/
+ios/Finplay/Info.plist
