@@ -197,13 +197,13 @@ struct PlayerScreen: View {
                     }
                 }
             }
-            Menu("Quality") {
+            if !session.isLocal { Menu("Quality") {
                 ForEach([(120, "Maximum"), (40, "40 Mbps"), (20, "20 Mbps"), (12, "12 Mbps"), (8, "8 Mbps"), (4, "4 Mbps (data saver)")], id: \.0) { option in
                     Button { Task { await session.switchStreams(maxBitrate: option.0 * 1_000_000) } } label: {
                         Label(option.1, systemImage: session.maxBitrate == option.0 * 1_000_000 ? "checkmark" : "")
                     }
                 }
-            }
+            } }
             if !session.isLive {
                 Menu("Speed") {
                     ForEach([Float(0.5), 0.75, 1, 1.25, 1.5, 2], id: \.self) { rate in

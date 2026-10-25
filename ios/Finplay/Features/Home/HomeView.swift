@@ -45,7 +45,7 @@ final class HomeModel {
             var heroes: [(Item, String)] = []
             for item in resume.prefix(2) { heroes.append((item, "Continue watching")) }
             if let next = nextUp.first(where: { next in !heroes.contains { $0.0.id == next.id } }) { heroes.append((next, "Next up")) }
-            for pick in picks where pick.backdropImageTags?.isEmpty == false || pick.imageTags?["primary"] != nil {
+            for pick in picks where pick.backdropImageTags?.isEmpty == false || pick.imageTag("Primary") != nil {
                 if heroes.count >= 6 { break }
                 if !heroes.contains(where: { $0.0.id == pick.id }) { heroes.append((pick, "Picked for you")) }
             }

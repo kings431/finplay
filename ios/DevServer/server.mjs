@@ -9,7 +9,7 @@
 import http from "node:http";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +28,16 @@ if (!existsSync(join(cache, "main.m3u8"))) {
     ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "180",
       "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-g", "48", "-c:a", "aac", "-f", "hls", "-hls_time", "4",
       "-hls_playlist_type", "vod", "-hls_segment_filename", join(cache, "seg%03d.ts"), join(cache, "main.m3u8")],
+    { stdio: "inherit" },
+  );
+}
+
+// A small MP4 for direct play and downloads.
+if (!existsSync(join(cache, "movie.mp4"))) {
+  execFileSync(
+    "ffmpeg",
+    ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=854x480:rate=24", "-f", "lavfi", "-i", "sine=frequency=330", "-t", "45", "-c:v", "libx264", "-preset", "veryfast",
+      "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", join(cache, "movie.mp4")],
     { stdio: "inherit" },
   );
 }
@@ -189,8 +199,20 @@ function query(url, item, params) {
   return { Items: items.slice(start, start + limit), TotalRecordCount: items.length, StartIndex: start };
 }
 
+const directPlayable = (item) => item.Type === "Movie" && Number(item.Id.slice(1, 4)) % 2 === 0;
+
 function mediaSource(item) {
   const live = item.Type === "TvChannel";
+  if (directPlayable(item)) {
+    return {
+      Id: `src${item.Id.slice(0, 8)}`, Name: item.Name, Container: "mp4", Protocol: "File", SupportsDirectPlay: true, SupportsDirectStream: true, SupportsTranscoding: true,
+      RunTimeTicks: 45 * TICKS, Bitrate: 1_500_000, DefaultAudioStreamIndex: 1,
+      MediaStreams: [
+        { Type: "Video", Index: 0, Codec: "h264", Width: 854, Height: 480, DisplayTitle: "480p H264", IsDefault: true },
+        { Type: "Audio", Index: 1, Codec: "aac", Channels: 2, Language: "eng", DisplayTitle: "English AAC Stereo", IsDefault: true },
+      ],
+    };
+  }
   const video = { Type: "Video", Index: 0, Codec: "h264", Width: 1280, Height: 720, BitRate: 4_000_000, DisplayTitle: "720p H264", IsDefault: true };
   const audio = { Type: "Audio", Index: 1, Codec: "aac", Channels: 2, Language: "eng", DisplayTitle: "English AAC Stereo", IsDefault: true };
   const subs = live ? [] : [{ Type: "Subtitle", Index: 2, Codec: "subrip", Language: "eng", DisplayTitle: "English SUBRIP", IsTextSubtitleStream: true, IsExternal: false, DeliveryMethod: "External", DeliveryUrl: `/Videos/${item.Id}/mock/Subtitles/2/0/Stream.vtt` }];
@@ -270,6 +292,19 @@ const server = http.createServer(async (req, res) => {
       if (file === "main.m3u8") data = Buffer.from(data.toString().replace(/^(seg\d+\.ts)$/gm, `/videos/${m[1]}/$1`));
       res.writeHead(200, { "Content-Type": file.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t", "Content-Length": data.length });
       return res.end(data);
+    }
+    if ((m = path.match(/^\/Videos\/([^/]+)\/stream(\.\w+)?$/))) {
+      const full = join(cache, "movie.mp4");
+      const size = statSync(full).size;
+      const range = /bytes=(\d*)-(\d*)/.exec(req.headers.range || "");
+      if (range) {
+        const startAt = range[1] ? Number(range[1]) : 0;
+        const endAt = range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+        res.writeHead(206, { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Range": `bytes ${startAt}-${endAt}/${size}`, "Content-Length": endAt - startAt + 1 });
+        return createReadStream(full, { start: startAt, end: endAt }).pipe(res);
+      }
+      res.writeHead(200, { "Content-Type": "video/mp4", "Accept-Ranges": "bytes", "Content-Length": size });
+      return createReadStream(full).pipe(res);
     }
     if ((m = path.match(/^\/Videos\/[^/]+\/[^/]+\/Subtitles\/\d+\/0\/Stream\.vtt$/))) {
       res.writeHead(200, { "Content-Type": "text/vtt" });

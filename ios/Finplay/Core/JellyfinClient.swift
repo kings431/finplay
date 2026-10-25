@@ -513,11 +513,11 @@ final class JellyfinClient: @unchecked Sendable {
         return components?.url
     }
 
-    func primaryURL(_ item: Item, maxWidth: Int = 400) -> URL? { imageURL(item.id, .primary, tag: item.imageTags?["primary"], maxWidth: maxWidth) }
+    func primaryURL(_ item: Item, maxWidth: Int = 400) -> URL? { imageURL(item.id, .primary, tag: item.imageTag("Primary"), maxWidth: maxWidth) }
 
     func thumbURL(_ item: Item, maxWidth: Int = 700) -> URL? {
-        if item.isEpisode, let tag = item.imageTags?["primary"] { return imageURL(item.id, .primary, tag: tag, maxWidth: maxWidth) }
-        if let tag = item.imageTags?["thumb"] { return imageURL(item.id, .thumb, tag: tag, maxWidth: maxWidth) }
+        if item.isEpisode, let tag = item.imageTag("Primary") { return imageURL(item.id, .primary, tag: tag, maxWidth: maxWidth) }
+        if let tag = item.imageTag("Thumb") { return imageURL(item.id, .thumb, tag: tag, maxWidth: maxWidth) }
         if let parent = item.parentThumbItemId, let tag = item.parentThumbImageTag { return imageURL(parent, .thumb, tag: tag, maxWidth: maxWidth) }
         if let tag = item.backdropImageTags?.first { return imageURL(item.id, .backdrop, tag: tag, maxWidth: maxWidth) }
         return primaryURL(item, maxWidth: maxWidth)
@@ -529,7 +529,7 @@ final class JellyfinClient: @unchecked Sendable {
         return thumbURL(item, maxWidth: maxWidth)
     }
 
-    func logoURL(_ item: Item) -> URL? { imageURL(item.id, .logo, tag: item.imageTags?["logo"], maxWidth: 600) }
+    func logoURL(_ item: Item) -> URL? { imageURL(item.id, .logo, tag: item.imageTag("Logo"), maxWidth: 600) }
 
     func personURL(_ person: Person) -> URL? {
         guard let id = person.id else { return nil }

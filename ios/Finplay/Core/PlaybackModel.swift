@@ -28,8 +28,29 @@ final class PlaybackModel {
             made.onNext = { [weak made] next in Task { await made?.retarget(to: next) } }
             session = made
             await made.start(at: begin, mediaSourceId: mediaSourceId)
+            // No server to reach: a downloaded copy still plays.
+            if made.error != nil, let local = DownloadManager.shared.playableURL(for: target.id) {
+                let resume = DownloadManager.shared.record(for: target.id)?.positionSeconds ?? 0
+                await made.startLocal(url: local, at: fromStart ? 0 : resume)
+                model.say("Playing your downloaded copy")
+            }
         } catch {
+            if let local = DownloadManager.shared.playableURL(for: item.id), let record = DownloadManager.shared.record(for: item.id) {
+                playDownload(record, url: local)
+                return
+            }
             model.say(error.localizedDescription)
+        }
+    }
+
+    /// Plays an offline copy, without asking the server for anything.
+    func playDownload(_ record: DownloadRecord, url: URL? = nil) {
+        Task { @MainActor in
+            guard let model, let client = model.client, session == nil, let file = url ?? DownloadManager.shared.playableURL(for: record.id) else { return }
+            let made = PlayerSession(client: client, settings: model.settings, item: record.item)
+            made.onEnd = { [weak self] in Task { @MainActor in self?.session = nil } }
+            session = made
+            await made.startLocal(url: file, at: record.positionSeconds > 30 ? record.positionSeconds : 0)
         }
     }
 

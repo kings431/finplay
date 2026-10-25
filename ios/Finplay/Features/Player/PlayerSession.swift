@@ -35,6 +35,7 @@ final class PlayerSession: Identifiable {
     var isLive: Bool { item.isChannel }
     var pictureInPictureActive = false
     private(set) var canPictureInPicture = false
+    private(set) var isLocal = false
 
     /// Called when the session is over (closed, or nothing more to play).
     @ObservationIgnored var onEnd: () -> Void = {}
@@ -86,6 +87,24 @@ final class PlayerSession: Identifiable {
         async let upcoming = isLive ? nil : client.nextEpisode(after: item)
         segments = isLive ? [] : await loaded
         next = await upcoming
+    }
+
+    /// Plays a downloaded file. Nothing is asked of, or reported to, the server.
+    func startLocal(url: URL, at seconds: Double) async {
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {}
+        isLocal = true
+        error = nil
+        buffering = true
+        duration = item.seconds
+        let playerItem = AVPlayerItem(url: url)
+        observeEnd(of: playerItem)
+        pendingSeek = seconds > 0 ? seconds : nil
+        player.replaceCurrentItem(with: playerItem)
+        player.playImmediately(atRate: speed)
+        updateNowPlaying()
     }
 
     /// Asks the server for a stream at `seconds` and starts it.
@@ -302,7 +321,13 @@ final class PlayerSession: Identifiable {
 
     private func reportStart() { Task { await report(event: "start") } }
     private func reportProgress(event: String) async { if started { await report(event: event) } }
-    private func report(event: String) async { await client.report(event, body(event: event)) }
+    private func report(event: String) async {
+        if isLocal {
+            await DownloadManager.shared.savePosition(item.id, seconds: finished ? 0 : position)
+            return
+        }
+        await client.report(event, body(event: event))
+    }
 
     private func finish(playNext: Bool) async {
         guard !ended else { return }

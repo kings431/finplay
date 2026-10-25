@@ -182,6 +182,9 @@ struct Item: Codable, Hashable, Identifiable {
     var currentProgram: Program?
     var playlistItemId: String?
 
+    /// An image tag by kind ("Primary", "Thumb", "Logo"); the server's casing is kept as sent.
+    func imageTag(_ kind: String) -> String? { imageTags?[kind] ?? imageTags?[kind.lowercased()] }
+
     var isEpisode: Bool { type == "Episode" }
     var isChannel: Bool { type == "TvChannel" }
     var isPlayable: Bool { ["Movie", "Episode", "TvChannel", "Video", "MusicVideo", "Trailer"].contains(type) }
