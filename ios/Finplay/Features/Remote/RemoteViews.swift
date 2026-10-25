@@ -89,7 +89,7 @@ struct MiniPlayerBar: View {
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.line, lineWidth: 1))
             .padding(.horizontal, 12)
-            .padding(.bottom, sizeClass == .regular ? 8 : 62)
+            .padding(.bottom, sizeClass == .regular ? 80 : 62)
         }
     }
 }

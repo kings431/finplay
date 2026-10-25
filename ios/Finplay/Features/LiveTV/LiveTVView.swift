@@ -170,7 +170,7 @@ struct ChannelLogo: View {
     var body: some View {
         ZStack {
             Theme.tile(channel.name)
-            Text(channel.channelNumber ?? String(channel.name.prefix(3))).font(.footnote.weight(.bold)).foregroundStyle(.white.opacity(0.85))
+            Text(channel.channelNumber ?? String(channel.name.prefix(3))).font(.footnote.weight(.bold)).foregroundStyle(Theme.text.opacity(0.85))
             if let url = model.client?.primaryURL(channel, maxWidth: 200) {
                 AsyncImage(url: url) { $0.resizable().scaledToFit().padding(6) } placeholder: { Color.clear }
             }

@@ -26,7 +26,7 @@ struct DownloadButton: View {
                     switch record?.state {
                     case .done: Image(systemName: "checkmark").font(.system(size: 17, weight: .bold)).foregroundStyle(Theme.accent)
                     case .downloading:
-                        Circle().stroke(Color.white.opacity(0.2), lineWidth: 3).padding(11)
+                        Circle().stroke(Theme.line, lineWidth: 3).padding(11)
                         Circle().trim(from: 0, to: max(0.05, record?.progress ?? 0)).stroke(Theme.accent, style: StrokeStyle(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90)).padding(11)
                     default: Image(systemName: "arrow.down.to.line").font(.system(size: 17, weight: .semibold))
                     }

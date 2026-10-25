@@ -40,7 +40,7 @@ struct MainView: View {
 
     var body: some View {
         Group {
-            if sizeClass == .regular { SidebarLayout(selection: $selection) } else { TabLayout(selection: $selection) }
+            TabLayout(selection: $selection)
         }
         .overlay(alignment: .bottom) { MiniPlayerBar() }
     }
@@ -48,18 +48,54 @@ struct MainView: View {
 
 private struct TabLayout: View {
     @Binding var selection: Destination
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private static let tabs: [Destination] = [.home, .library, .liveTV, .search]
 
     var body: some View {
         TabView(selection: $selection) {
-            ForEach([Destination.home, .library, .liveTV, .search], id: \.self) { destination in
+            ForEach(Self.tabs, id: \.self) { destination in
                 NavigationStack { DestinationView(destination: destination) }
                     .tabItem { Label(destination.title, systemImage: destination.symbol) }
                     .tag(destination)
+                    .toolbar(sizeClass == .regular ? .hidden : .automatic, for: .tabBar)
             }
             NavigationStack { MoreView() }
                 .tabItem { Label("More", systemImage: "ellipsis") }
                 .tag(Destination.settings)
+                .toolbar(sizeClass == .regular ? .hidden : .automatic, for: .tabBar)
         }
+        // iPadOS puts its tab bar at the top; the iPad uses the same bar along the bottom as the iPhone.
+        .safeAreaInset(edge: .bottom, spacing: 0) { if sizeClass == .regular { FloatingTabBar(selection: $selection) } }
+    }
+}
+
+/// The iPhone's bottom tab bar, for the iPad.
+private struct FloatingTabBar: View {
+    @Binding var selection: Destination
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach([Destination.home, .library, .liveTV, .search, .settings], id: \.self) { destination in
+                let on = selection == destination
+                Button { selection = destination } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: destination == .settings ? "ellipsis" : destination.symbol).font(.system(size: 22, weight: .semibold)).frame(height: 26)
+                        Text(destination == .settings ? "More" : destination.title).font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(on ? Theme.accent : Theme.muted)
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                    .background(on ? Theme.surfaceStrong : .clear, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(6)
+        .frame(maxWidth: 560)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
+        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+        .padding(.bottom, 8)
     }
 }
 

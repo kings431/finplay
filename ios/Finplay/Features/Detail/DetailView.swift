@@ -108,12 +108,12 @@ struct DetailView: View {
                 RemoteImage(url: model.client?.backdropURL(item), name: item.seriesName ?? item.name)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
-            LinearGradient(colors: [.clear, .black.opacity(0.78), Theme.background], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom)
+            LinearGradient(stops: [.init(color: .clear, location: 0.2), .init(color: .black.opacity(0.8), location: 0.6), .init(color: .black.opacity(0.85), location: 0.88), .init(color: Theme.background, location: 1)], startPoint: .top, endPoint: .bottom)
             VStack(alignment: .leading, spacing: 8) {
                 if let series = item.seriesName, item.isEpisode || item.type == "Season" {
                     if let seriesId = item.seriesId {
                         NavigationLink(value: Route.item(Item(id: seriesId, name: series, type: "Series"))) {
-                            Text([series, item.seasonName].compactMap { $0 }.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.accent)
+                            Text([series, item.seasonName].compactMap { $0 }.joined(separator: " · ")).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
                         }
                     }
                 }
@@ -136,7 +136,7 @@ struct DetailView: View {
                     }
                 }
             }
-            .padding(.horizontal, 16).padding(.bottom, 14)
+            .padding(.horizontal, 16).padding(.bottom, 26)
         }
         .frame(height: sizeClass == .regular ? 460 : 360)
         .environment(\.colorScheme, .dark)
@@ -162,7 +162,7 @@ struct DetailView: View {
             HStack(spacing: 10) {
                 Button { model.playback.play(playTarget, mediaSourceId: detail.sourceId) } label: {
                     Label(playLabel, systemImage: "play.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .background(.white, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(.black)
+                        .background(Theme.invert, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.invertFg)
                 }
                 if playTarget.canResume {
                     Button { model.playback.play(playTarget, fromStart: true, mediaSourceId: detail.sourceId) } label: {
@@ -174,7 +174,7 @@ struct DetailView: View {
             HStack(spacing: 10) {
                 roundButton(detail.favorite ? "heart.fill" : "heart", on: detail.favorite, tint: .pink) { toggleFavorite() }
                 roundButton("checkmark", on: detail.watched, tint: Theme.accent) { toggleWatched() }
-                if ["Movie", "Series", "Season", "Episode"].contains(item.type) { roundButton("text.badge.plus", on: false, tint: .white) { choosingPlaylist = true } }
+                if ["Movie", "Series", "Season", "Episode"].contains(item.type) { roundButton("text.badge.plus", on: false, tint: Theme.text) { choosingPlaylist = true } }
                 if let sources = item.mediaSources, sources.count > 1 {
                     Menu {
                         ForEach(sources) { source in
@@ -201,7 +201,7 @@ struct DetailView: View {
 
     private func roundButton(_ symbol: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? tint : .white)
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? tint : Theme.text)
                 .frame(width: 44, height: 44).background(Theme.surfaceStrong, in: Circle())
         }
     }
@@ -270,7 +270,7 @@ struct DetailView: View {
                         RemoteImage(url: model.client?.primaryURL(season, maxWidth: 360) ?? model.client?.primaryURL(item, maxWidth: 360), name: season.name)
                             .frame(width: 104, height: 156)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(detail.seasonId == season.id ? Color.white : .clear, lineWidth: 2.5))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(detail.seasonId == season.id ? Theme.text : .clear, lineWidth: 2.5))
                         Text(season.name).font(.footnote.weight(.semibold)).lineLimit(1)
                         if let count = season.childCount { Text("\(count) episodes").font(.caption).foregroundStyle(Theme.muted) }
                     }
@@ -348,6 +348,7 @@ struct EpisodeRow: View {
                     if episode.canResume { ProgressBar(value: episode.progress).padding(6) }
                     Image(systemName: "play.fill").font(.caption).padding(8).background(.black.opacity(0.45), in: Circle()).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
+                .frame(width: 148, height: 83)
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
             .buttonStyle(.plain)

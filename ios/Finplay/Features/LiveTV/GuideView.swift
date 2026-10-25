@@ -121,7 +121,7 @@ struct GuideView: View {
             VStack(alignment: .leading, spacing: 2) {
                 if !compact {
                     Text(program.name).font(.footnote.weight(.semibold)).lineLimit(1)
-                    Text("\(Format.time(program.startDate)) – \(Format.time(program.endDate))").font(.caption2).foregroundStyle(.white.opacity(0.6)).lineLimit(1)
+                    Text("\(Format.time(program.startDate)) – \(Format.time(program.endDate))").font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }
             .padding(.horizontal, compact ? 0 : 8)
