@@ -168,21 +168,29 @@ struct PlayerScreen: View {
             if session.isLive {
                 liveBar
             } else {
-                Slider(
-                    value: Binding(get: { scrub ?? session.position }, set: { scrub = $0; previewFrame(at: $0) }),
-                    in: 0...max(session.duration, 1),
-                    onEditingChanged: { editing in
-                        if editing { session.beginScrub(); hideTask?.cancel() } else { session.endScrub(at: scrub ?? session.position); scrub = nil; wake() }
-                    }
+                Scrubber(
+                    fraction: (scrub ?? session.position) / max(session.duration, 1),
+                    chapters: session.segments.compactMap { segment -> Double? in
+                        guard let start = segment.startTicks, start > 0 else { return nil }
+                        return Double(start) / 10_000_000 / max(session.duration, 1)
+                    },
+                    onBegin: { session.beginScrub(); hideTask?.cancel() },
+                    onChange: { fraction in
+                        let seconds = fraction * session.duration
+                        scrub = seconds
+                        previewFrame(at: seconds)
+                    },
+                    onEnd: { session.endScrub(at: scrub ?? session.position); scrub = nil; wake() }
                 )
-                .tint(.white)
+                .frame(height: 34)
                 .overlay(alignment: .top) { scrubPreview }
                 HStack {
-                    Text(Format.clock(scrub ?? session.position)).monospacedDigit()
+                    Text(Format.clock(scrub ?? session.position))
                     Spacer()
-                    Text("-" + Format.clock(max(0, session.duration - (scrub ?? session.position)))).monospacedDigit()
+                    Text(Format.clock(session.duration))
                 }
-                .font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85))
+                .font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.8))
+                .padding(.horizontal, 2)
             }
         }
         .padding(.bottom, 8)
@@ -363,6 +371,46 @@ private struct CastSheet: View {
             try? await model.remote.play(item, startTicks: Int64(at * 10_000_000))
             model.say("Playing on \(device.deviceName ?? "that device")")
             await session.closeStream()
+        }
+    }
+}
+
+
+/// A thin progress line that swells under your finger, with a handle only while dragging.
+private struct Scrubber: View {
+    let fraction: Double
+    var chapters: [Double] = []
+    let onBegin: () -> Void
+    let onChange: (Double) -> Void
+    let onEnd: () -> Void
+    @State private var dragging = false
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let clamped = min(max(fraction, 0), 1)
+            let height: CGFloat = dragging ? 10 : 4
+            ZStack(alignment: .leading) {
+                Capsule().fill(.white.opacity(0.28)).frame(height: height)
+                Capsule().fill(.white).frame(width: max(height, width * clamped), height: height)
+                ForEach(chapters.filter { $0 > 0.01 && $0 < 0.99 }, id: \.self) { mark in
+                    Rectangle().fill(.black.opacity(0.55)).frame(width: 2, height: height).offset(x: width * mark - 1)
+                }
+                Circle().fill(.white).frame(width: dragging ? 22 : 0, height: dragging ? 22 : 0)
+                    .shadow(color: .black.opacity(0.4), radius: 4)
+                    .offset(x: width * clamped - (dragging ? 11 : 0))
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        if !dragging { dragging = true; onBegin() }
+                        onChange(min(max(value.location.x / max(width, 1), 0), 1))
+                    }
+                    .onEnded { _ in dragging = false; onEnd() }
+            )
+            .animation(.easeOut(duration: 0.15), value: dragging)
         }
     }
 }

@@ -42,6 +42,8 @@ final class PlayerSession: Identifiable {
     @ObservationIgnored let mpv = MPVEngine()
     private(set) var trickplay: Trickplay?
     @ObservationIgnored private var mpvPaused = true
+    /// The file being direct played, so a failure in AVPlayer can be retried in libmpv.
+    @ObservationIgnored private var direct: (url: URL, source: MediaSource)?
 
     /// Called when the session is over (closed, or nothing more to play).
     @ObservationIgnored var onEnd: () -> Void = {}
@@ -130,6 +132,7 @@ final class PlayerSession: Identifiable {
                 info = direct
                 source = chosen
                 if let total = chosen.runTimeTicks, !isLive { duration = Double(total) / 10_000_000 } else if !isLive { duration = item.seconds }
+                self.direct = (url, chosen)
                 if Self.avCanPlay(chosen, audioIndex: audioIndex, subtitleIndex: subtitleIndex) { playWithAV(url, from: seconds) } else { playWithMPV(url, source: chosen, from: seconds) }
                 return
             }
@@ -278,7 +281,11 @@ final class PlayerSession: Identifiable {
 
         player.publisher(for: \.currentItem?.status).receive(on: DispatchQueue.main).sink { [weak self] status in
             guard let self, let status else { return }
-            if status == .failed {
+            if status == .failed, engine == .av, let direct, !isLocal {
+                // AVPlayer can't open it (Dolby Vision profiles, odd streams): libmpv plays it as stored.
+                self.direct = nil
+                playWithMPV(direct.url, source: direct.source, from: max(position, pendingSeek ?? 0))
+            } else if status == .failed {
                 error = player.currentItem?.error?.localizedDescription ?? "This couldn't be played."
                 if let item = player.currentItem {
                     let events = item.errorLog()?.events.suffix(3).map { "\($0.errorStatusCode) \($0.errorComment ?? "") \($0.uri ?? "")" } ?? []
