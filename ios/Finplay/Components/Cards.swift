@@ -66,7 +66,7 @@ struct PosterCard: View {
         NavigationLink(value: Route.item(item)) {
             VStack(alignment: .leading, spacing: 6) {
                 ZStack(alignment: .bottom) {
-                    RemoteImage(url: model.client?.primaryURL(item, maxWidth: Int(width * 3)), name: item.name)
+                    RemoteImage(url: model.client?.posterURL(item, maxWidth: Int(width * 3)), name: item.seriesName ?? item.name)
                         .frame(width: width, height: width * 1.5)
                     if item.canResume { ProgressBar(value: item.progress).padding(8) }
                 }
@@ -77,8 +77,8 @@ struct PosterCard: View {
                         Text("\(count)").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).foregroundStyle(Theme.accentFg).background(Theme.accent, in: Capsule()).padding(6)
                     }
                 }
-                Text(item.name).font(.footnote.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
-                if let subtitle = subtitle ?? (item.productionYear.map(String.init)) {
+                Text(item.isEpisode ? (item.seriesName ?? item.name) : item.name).font(.footnote.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
+                if let subtitle = subtitle ?? (item.isEpisode ? item.episodeCode : item.productionYear.map(String.init)) {
                     Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
             }

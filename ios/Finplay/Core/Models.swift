@@ -176,6 +176,7 @@ struct Item: Codable, Hashable, Identifiable {
     var parentThumbItemId: String?
     var parentThumbImageTag: String?
     var seriesId: String?
+    var seriesPrimaryImageTag: String?
     var seriesName: String?
     var seasonId: String?
     var seasonName: String?

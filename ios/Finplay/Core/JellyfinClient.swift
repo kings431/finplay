@@ -552,6 +552,12 @@ final class JellyfinClient: @unchecked Sendable {
 
     func primaryURL(_ item: Item, maxWidth: Int = 400) -> URL? { imageURL(item.id, .primary, tag: item.imageTag("Primary"), maxWidth: maxWidth) }
 
+    /// A tall poster: an episode borrows its series' poster.
+    func posterURL(_ item: Item, maxWidth: Int = 400) -> URL? {
+        if item.isEpisode, let seriesId = item.seriesId, let tag = item.seriesPrimaryImageTag { return imageURL(seriesId, .primary, tag: tag, maxWidth: maxWidth) }
+        return primaryURL(item, maxWidth: maxWidth)
+    }
+
     func thumbURL(_ item: Item, maxWidth: Int = 700) -> URL? {
         if item.isEpisode, let tag = item.imageTag("Primary") { return imageURL(item.id, .primary, tag: tag, maxWidth: maxWidth) }
         if let tag = item.imageTag("Thumb") { return imageURL(item.id, .thumb, tag: tag, maxWidth: maxWidth) }

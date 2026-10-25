@@ -40,16 +40,17 @@ enum Destination: Hashable, CaseIterable, Identifiable {
 
 struct MainView: View {
     @State private var selection: Destination = .home
+    @State private var paths: [Destination: NavigationPath] = [:]
 
     var body: some View {
         TabView(selection: $selection) {
             ForEach([Destination.home, .library, .liveTV, .favorites, .search], id: \.self) { destination in
-                NavigationStack { DestinationView(destination: destination, chrome: true) }
+                NavigationStack(path: Binding(get: { paths[destination] ?? NavigationPath() }, set: { paths[destination] = $0 })) { DestinationView(destination: destination, chrome: true) }
                     .tag(destination)
                     .toolbar(.hidden, for: .tabBar)
             }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $selection) }
+        .overlay(alignment: .bottom) { FloatingTabBar(selection: $selection) { paths[$0] = NavigationPath() } }
         .overlay(alignment: .bottom) { MiniPlayerBar() }
     }
 }
@@ -57,14 +58,23 @@ struct MainView: View {
 /// Four tabs in one glass capsule and search in a circle beside it, on every device.
 private struct FloatingTabBar: View {
     @Binding var selection: Destination
+    /// Called when the tab already showing is tapped again, to return it to its first page.
+    let reselect: (Destination) -> Void
     @Environment(\.horizontalSizeClass) private var sizeClass
+
+    private func choose(_ destination: Destination) {
+        if selection == destination {
+            withAnimation { reselect(destination) }
+            NotificationCenter.default.post(name: .scrollToTop, object: destination)
+        } else { selection = destination }
+    }
 
     var body: some View {
         HStack(spacing: 10) {
             HStack(spacing: 0) {
                 ForEach([Destination.home, .library, .liveTV, .favorites], id: \.self) { destination in
                     let on = selection == destination
-                    Button { selection = destination } label: {
+                    Button { choose(destination) } label: {
                         VStack(spacing: 3) {
                             Image(systemName: destination.symbol).font(.system(size: 21, weight: .semibold)).frame(height: 25)
                             Text(destination.title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -78,7 +88,7 @@ private struct FloatingTabBar: View {
             }
             .padding(5)
             .glassCapsule()
-            Button { selection = .search } label: {
+            Button { choose(.search) } label: {
                 Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(selection == .search ? Theme.accent : Theme.text)
                     .frame(width: 62, height: 62)
@@ -108,6 +118,7 @@ struct DestinationView: View {
     let destination: Destination
     var chrome = false
     @Environment(AppModel.self) private var model
+    @State private var playOnOpen = false
 
     var body: some View {
         Group {
@@ -127,6 +138,15 @@ struct DestinationView: View {
         }
         .safeAreaPadding(.bottom, Self.barClearance)
         .toolbar { if chrome { chromeButtons } }
+        .sheet(isPresented: $playOnOpen) {
+            NavigationStack {
+                PlayOnView()
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { playOnOpen = false } } }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+        }
         .finplayDestinations()
     }
 
@@ -138,7 +158,7 @@ struct DestinationView: View {
                 .accessibilityLabel("Downloads")
         }
         ToolbarItemGroup(placement: .topBarTrailing) {
-            NavigationLink(value: Route.page(.playOn)) {
+            Button { playOnOpen = true } label: {
                 Image(systemName: "airplayvideo").foregroundStyle(model.remote.target == nil ? Theme.text : Theme.accent)
             }
             .accessibilityLabel("Play on")
@@ -173,3 +193,5 @@ extension View {
         }
     }
 }
+
+extension Notification.Name { static let scrollToTop = Notification.Name("finplay.scrollToTop") }

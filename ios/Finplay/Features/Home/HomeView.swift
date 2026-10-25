@@ -34,8 +34,8 @@ final class HomeModel {
             let (resume, nextUp, movies, shows) = try await (resumeResult, nextResult, moviesResult, showsResult)
 
             var base: [HomeRow] = []
-            if !resume.isEmpty { base.append(HomeRow(id: "resume", title: "Continue watching", kind: .wide, items: resume, minimum: 1)) }
-            if !nextUp.isEmpty { base.append(HomeRow(id: "next", title: "Next up", kind: .wide, items: nextUp, minimum: 1)) }
+            if !resume.isEmpty { base.append(HomeRow(id: "resume", title: "Continue watching", kind: .poster, items: resume, minimum: 1)) }
+            if !nextUp.isEmpty { base.append(HomeRow(id: "next", title: "Next up", kind: .poster, items: nextUp, minimum: 1)) }
             if !movies.isEmpty { base.append(HomeRow(id: "movies", title: "Recently added movies", items: movies)) }
             if !shows.isEmpty { base.append(HomeRow(id: "shows", title: "Recently added shows", items: shows)) }
             rows = base
@@ -128,8 +128,10 @@ struct HomeView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
+        ScrollViewReader { scroller in
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 26) {
+                Color.clear.frame(height: 0).id("top")
                 // The hero's space is held from the first frame, so rows arriving never shove the page.
                 if !home.hero.isEmpty { HeroCarousel(entries: home.hero) }
                 else if home.error == nil { ProgressView().frame(maxWidth: .infinity).frame(height: sizeClass == .regular ? 560 : 470) }
@@ -147,6 +149,8 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload(force: true) }
         .task(id: model.accounts.current?.id) { await reload() }
+        .onReceive(NotificationCenter.default.publisher(for: .scrollToTop)) { _ in withAnimation { scroller.scrollTo("top", anchor: .top) } }
+        }
     }
 
     private func reload(force: Bool = false) async {

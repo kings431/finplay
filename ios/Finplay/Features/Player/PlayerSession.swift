@@ -85,21 +85,24 @@ final class PlayerSession: Identifiable {
         } catch {}
         buffering = true
         self.error = nil
-        // Streams the user would pick, so a title starts with the right audio and subtitles.
-        let full = isLive ? item : ((try? await client.item(item.id)) ?? item)
-        let seed = full.mediaSources?.first(where: { $0.id == mediaSourceId }) ?? full.mediaSources?.first
-        trickplay = (isLive || seed == nil) ? nil : Trickplay(client: client, item: full, sourceId: seed!.id)
-        if let seed, audioIndex == nil, subtitleIndex == nil {
-            let choice = Self.initialStreams(seed, settings)
-            audioIndex = choice.audio
-            subtitleIndex = choice.subtitle
+        // Everything the first frame doesn't need runs beside the stream request, not before it:
+        // preview frames, skip-intro marks and the next episode load while the video starts.
+        if !isLive {
+            let current = item
+            Task { [weak self, client] in
+                async let full = try? client.item(current.id)
+                async let marks = client.segments(current.id)
+                async let upcoming = client.nextEpisode(after: current)
+                let (detail, found, following) = await (full, marks, upcoming)
+                guard let self, self.item.id == current.id else { return }
+                self.segments = found
+                self.next = following
+                if let detail, let source = detail.mediaSources?.first(where: { $0.id == mediaSourceId }) ?? detail.mediaSources?.first {
+                    self.trickplay = Trickplay(client: client, item: detail, sourceId: source.id)
+                }
+            }
         }
-        await load(from: seconds, mediaSourceId: mediaSourceId ?? seed?.id)
-        guard error == nil else { return }
-        async let loaded = client.segments(item.id)
-        async let upcoming = isLive ? nil : client.nextEpisode(after: item)
-        segments = isLive ? [] : await loaded
-        next = await upcoming
+        await load(from: seconds, mediaSourceId: mediaSourceId)
     }
 
     /// Plays a downloaded file. Nothing is asked of, or reported to, the server.
@@ -129,6 +132,11 @@ final class PlayerSession: Identifiable {
             if let direct = try? await client.playbackInfo(item.id, startTicks: ticks, mediaSourceId: mediaSourceId, audioIndex: audioIndex, subtitleIndex: subtitleIndex, maxBitrate: maxBitrate, direct: true, permissive: true),
                let chosen = direct.mediaSources.first(where: { $0.id == mediaSourceId }) ?? direct.mediaSources.first,
                chosen.supportsDirectPlay == true, let url = client.streamURL(itemId: item.id, source: chosen, playSessionId: direct.playSessionId) {
+                if !isLive, audioIndex == nil, subtitleIndex == nil {
+                    let choice = Self.initialStreams(chosen, settings)
+                    audioIndex = choice.audio
+                    subtitleIndex = choice.subtitle
+                }
                 info = direct
                 source = chosen
                 if let total = chosen.runTimeTicks, !isLive { duration = Double(total) / 10_000_000 } else if !isLive { duration = item.seconds }
@@ -139,6 +147,11 @@ final class PlayerSession: Identifiable {
             var served = try await client.playbackInfo(item.id, startTicks: ticks, mediaSourceId: mediaSourceId, audioIndex: audioIndex, subtitleIndex: subtitleIndex, maxBitrate: maxBitrate)
             guard var chosen = served.mediaSources.first(where: { $0.id == mediaSourceId }) ?? served.mediaSources.first else {
                 throw APIError(status: 0, message: "Jellyfin did not return a media source.")
+            }
+            if !isLive, audioIndex == nil, subtitleIndex == nil {
+                let choice = Self.initialStreams(chosen, settings)
+                audioIndex = choice.audio
+                subtitleIndex = choice.subtitle
             }
             // A transcode begins at the asked time; direct play starts the file at its beginning.
             if chosen.supportsDirectPlay != true && seconds > 0 {
