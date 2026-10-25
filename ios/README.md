@@ -39,7 +39,7 @@ Sign in from the simulator at `http://localhost:8096` as `demo` / `demo`. `POST 
 - `Finplay/Features` – one folder per screen area (Home, Detail, Library, Search, Playlists, LiveTV, Player, Downloads, Remote, Settings).
 - `Finplay/Components` – shared cards, menus and theme.
 
-On iPhone the app uses tabs with a More list; on iPad it uses a sidebar.
+iPhone and iPad share one layout: a floating bottom bar (Home, Library, Live TV, Favorites, Search) with downloads, casting, the admin dashboard and settings as buttons along the top.
 
 ## Playback
 
