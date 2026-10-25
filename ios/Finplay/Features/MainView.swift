@@ -41,6 +41,7 @@ enum Destination: Hashable, CaseIterable, Identifiable {
 struct MainView: View {
     @State private var selection: Destination = .home
     @State private var paths: [Destination: NavigationPath] = [:]
+    @State private var keyboardUp = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -50,7 +51,14 @@ struct MainView: View {
                     .toolbar(.hidden, for: .tabBar)
             }
         }
-        .overlay(alignment: .bottom) { FloatingTabBar(selection: $selection) { paths[$0] = NavigationPath() } }
+        .overlay(alignment: .bottom) {
+            // Hidden while the keyboard is up, so it never rides above it.
+            if !keyboardUp { FloatingTabBar(selection: $selection) { paths[$0] = NavigationPath() }.transition(.opacity) }
+        }
+        .ignoresSafeArea(.keyboard)
+        .animation(.easeOut(duration: 0.2), value: keyboardUp)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .overlay(alignment: .bottom) { MiniPlayerBar() }
     }
 }

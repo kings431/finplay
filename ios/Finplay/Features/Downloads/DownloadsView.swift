@@ -65,7 +65,7 @@ struct DownloadsView: View {
                 Button { play(record) } label: { row(record) }
                     .buttonStyle(.plain)
                     .listRowBackground(Theme.surface)
-                    .swipeActions { Button(role: .destructive) { downloads.remove(record.id) } label: { Label("Delete", systemImage: "trash") } }
+                    .swipeActions { Button(role: .destructive) { downloads.remove(record.id) } label: { Label("Delete", systemImage: "trash") }.tint(.red) }
             }
             if !downloads.records.isEmpty {
                 Section { Text("\(ByteCountFormatter.string(fromByteCount: downloads.totalBytes, countStyle: .file)) on this device").font(.footnote).foregroundStyle(Theme.muted) }
