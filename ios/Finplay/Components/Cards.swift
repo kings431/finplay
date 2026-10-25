@@ -49,7 +49,7 @@ private struct WatchedBadge: View {
     var body: some View {
         Image(systemName: "checkmark")
             .font(.system(size: 10, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Theme.accentFg)
             .frame(width: 20, height: 20)
             .background(Theme.accent, in: Circle())
     }
@@ -73,10 +73,10 @@ struct PosterCard: View {
                 .overlay(alignment: .topTrailing) {
                     if item.isPlayed && !item.isEpisode { WatchedBadge().padding(6) }
                     else if let count = item.userData?.unplayedItemCount, count > 0, item.type == "Series" {
-                        Text("\(count)").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).background(Theme.accent, in: Capsule()).padding(6)
+                        Text("\(count)").font(.caption2.weight(.bold)).padding(.horizontal, 6).padding(.vertical, 2).foregroundStyle(Theme.accentFg).background(Theme.accent, in: Capsule()).padding(6)
                     }
                 }
-                Text(item.name).font(.footnote.weight(.medium)).foregroundStyle(.white).lineLimit(1)
+                Text(item.name).font(.footnote.weight(.medium)).foregroundStyle(Theme.text).lineLimit(1)
                 if let subtitle = subtitle ?? (item.productionYear.map(String.init)) {
                     Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                 }
@@ -104,7 +104,7 @@ struct WideCard: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .topTrailing) { if item.isPlayed { WatchedBadge().padding(6) } }
-                Text(item.seriesName ?? item.name).font(.footnote.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                Text(item.seriesName ?? item.name).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 Text(detail ?? wideSubtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
             }
             .frame(width: width, alignment: .leading)

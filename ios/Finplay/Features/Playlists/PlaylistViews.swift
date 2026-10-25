@@ -25,7 +25,7 @@ struct PlaylistsView: View {
             }
             if loaded && playlists.isEmpty { Text("No playlists yet. Add a title to one from its page or by long-pressing it.").font(.footnote).foregroundStyle(Theme.muted).listRowBackground(Color.clear) }
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .navigationTitle("Playlists")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button { naming = true } label: { Image(systemName: "plus") } } }
         .alert("New playlist", isPresented: $naming) {
@@ -87,7 +87,7 @@ struct PlaylistView: View {
             }
             if loaded && items.isEmpty { Text("This playlist is empty.").font(.footnote).foregroundStyle(Theme.muted).listRowBackground(Color.clear) }
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .navigationTitle(playlist.name)
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(role: .destructive) { confirmDelete = true } label: { Image(systemName: "trash") } } }
         .confirmationDialog("Delete this playlist?", isPresented: $confirmDelete, titleVisibility: .visible) {

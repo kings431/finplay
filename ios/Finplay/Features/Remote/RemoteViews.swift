@@ -40,7 +40,7 @@ struct PlayOnView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .navigationTitle("Play on")
         .screenBackground()
         .task { await load() }
@@ -129,7 +129,7 @@ struct TogetherView: View {
             if !sync.error.isEmpty { Section { Text(sync.error).font(.footnote).foregroundStyle(.red) } }
             if !sync.notice.isEmpty { Section { Text(sync.notice).font(.footnote).foregroundStyle(Theme.muted) } }
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .navigationTitle("Watch together")
         .screenBackground()
         .task { await refresh() }

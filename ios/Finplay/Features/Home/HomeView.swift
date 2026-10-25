@@ -206,7 +206,7 @@ private struct HeroSlide: View {
                 RemoteImage(url: model.client?.backdropURL(item), name: item.seriesName ?? item.name)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
-            LinearGradient(colors: [.clear, Theme.background.opacity(0.7), Theme.background], startPoint: .center, endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(0.72), Theme.background], startPoint: .center, endPoint: .bottom)
             LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .center)
             VStack(alignment: .leading, spacing: 10) {
                 Text(label.uppercased()).font(.caption.weight(.bold)).kerning(1.2).foregroundStyle(.white.opacity(0.75))
@@ -231,6 +231,7 @@ private struct HeroSlide: View {
                 .padding(.top, 4)
             }
             .padding(.horizontal, 20).padding(.bottom, 34)
+            .environment(\.colorScheme, .dark)
         }
     }
 

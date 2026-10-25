@@ -35,6 +35,19 @@ struct SettingsView: View {
                 Button(role: .destructive) { if let current = model.accounts.current { model.signOut(current) } } label: { Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right") }
             }
 
+            Section("Appearance") {
+                @Bindable var appearance = Appearance.shared
+                ForEach(Look.allCases) { look in
+                    Button { appearance.look = look } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) { Text(look.label).foregroundStyle(Theme.text); Text(look.hint).font(.caption).foregroundStyle(Theme.muted) }
+                            Spacer()
+                            if appearance.look == look { Image(systemName: "checkmark").foregroundStyle(Theme.accent) }
+                        }
+                    }
+                }
+            }
+
             Section("Playback") {
                 Picker("Maximum quality", selection: $settings.maxBitrateMbps) {
                     ForEach([(120, "Maximum"), (40, "40 Mbps"), (20, "20 Mbps"), (12, "12 Mbps"), (8, "8 Mbps"), (4, "4 Mbps")], id: \.0) { Text($0.1).tag($0.0) }
@@ -65,7 +78,7 @@ struct SettingsView: View {
                 Button("Clear image cache") { URLCache.shared.removeAllCachedResponses(); model.say("Cache cleared") }
             }
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .navigationTitle("Settings")
         .screenBackground()
         .task { if let client = model.client { serverName = await client.serverName() } }

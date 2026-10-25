@@ -74,7 +74,7 @@ struct DetailView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     actions
                     if let tagline = item.taglines?.first, !tagline.isEmpty { Text(tagline).font(.subheadline.italic()).foregroundStyle(Theme.muted) }
-                    if let overview = item.overview, !overview.isEmpty { Text(overview).font(.body).foregroundStyle(.white.opacity(0.9)) }
+                    if let overview = item.overview, !overview.isEmpty { Text(overview).font(.body).foregroundStyle(Theme.text.opacity(0.9)) }
                     chips
                     facts
                 }
@@ -108,7 +108,7 @@ struct DetailView: View {
                 RemoteImage(url: model.client?.backdropURL(item), name: item.seriesName ?? item.name)
                     .frame(width: proxy.size.width, height: proxy.size.height)
             }
-            LinearGradient(colors: [.clear, Theme.background.opacity(0.85), Theme.background], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom)
+            LinearGradient(colors: [.clear, .black.opacity(0.78), Theme.background], startPoint: .init(x: 0.5, y: 0.25), endPoint: .bottom)
             VStack(alignment: .leading, spacing: 8) {
                 if let series = item.seriesName, item.isEpisode || item.type == "Season" {
                     if let seriesId = item.seriesId {
@@ -139,6 +139,7 @@ struct DetailView: View {
             .padding(.horizontal, 16).padding(.bottom, 14)
         }
         .frame(height: sizeClass == .regular ? 460 : 360)
+        .environment(\.colorScheme, .dark)
     }
 
     private var title: some View {
@@ -352,10 +353,10 @@ struct EpisodeRow: View {
             .buttonStyle(.plain)
             NavigationLink(value: Route.item(episode)) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("\(episode.indexNumber.map { "\($0). " } ?? "")\(episode.name)").font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(current ? Theme.accent : .white)
+                    Text("\(episode.indexNumber.map { "\($0). " } ?? "")\(episode.name)").font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(current ? Theme.accent : Theme.text)
                     Text([Format.runtime(episode.seconds), episode.premiereDate.flatMap(JellyDate.parse).map { Format.day($0) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
                         .font(.caption).foregroundStyle(Theme.muted)
-                    if let overview = episode.overview { Text(overview).font(.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(2) }
+                    if let overview = episode.overview { Text(overview).font(.caption).foregroundStyle(Theme.textSoft).lineLimit(2) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }

@@ -90,7 +90,7 @@ struct SignInView: View {
                 .padding(12).background(Theme.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Button { Task { await signIn() } } label: {
                 Text(busy ? "Connecting…" : "Connect").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(.white)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.accentFg)
             }
             .disabled(busy || server.trimmingCharacters(in: .whitespaces).isEmpty || username.isEmpty)
         }
@@ -107,7 +107,7 @@ struct SignInView: View {
             }
             Button { Task { await startQuickConnect() } } label: {
                 Text(busy ? "Starting…" : code.isEmpty ? "Get a code" : "Get a new code").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(.white)
+                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).foregroundStyle(Theme.accentFg)
             }
             .disabled(busy || server.trimmingCharacters(in: .whitespaces).isEmpty)
         }

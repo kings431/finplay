@@ -115,7 +115,7 @@ private struct MoreView: View {
             }
         }
         .navigationTitle("More")
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .screenBackground()
     }
 }

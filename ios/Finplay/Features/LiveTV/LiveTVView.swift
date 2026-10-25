@@ -107,8 +107,8 @@ struct OnNowView: View {
                                 }
                                 .font(.subheadline.weight(.semibold))
                                 .padding(.horizontal, 13).padding(.vertical, 7)
-                                .background(category == entry ? Color.white : Theme.surfaceStrong, in: Capsule())
-                                .foregroundStyle(category == entry ? Color.black : Color.white)
+                                .background(category == entry ? Theme.invert : Theme.surfaceStrong, in: Capsule())
+                                .foregroundStyle(category == entry ? Theme.invertFg : Theme.text)
                             }
                             .disabled(entry != .all && count == 0)
                         }

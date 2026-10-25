@@ -64,14 +64,14 @@ struct HockeyView: View {
                             }
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 13).padding(.vertical, 7)
-                            .background(Calendar.current.isDate(day, inSameDayAs: selected) ? Color.white : Theme.surfaceStrong, in: Capsule())
-                            .foregroundStyle(Calendar.current.isDate(day, inSameDayAs: selected) ? Color.black : Color.white)
+                            .background(Calendar.current.isDate(day, inSameDayAs: selected) ? Theme.invert : Theme.surfaceStrong, in: Capsule())
+                            .foregroundStyle(Calendar.current.isDate(day, inSameDayAs: selected) ? Theme.invertFg : Theme.text)
                         }
                     }
                     if !favorite.isEmpty {
                         Button { myTeamOnly.toggle() } label: {
                             Label("My team", systemImage: myTeamOnly ? "star.fill" : "star").font(.subheadline.weight(.semibold)).padding(.horizontal, 13).padding(.vertical, 7)
-                                .background(myTeamOnly ? Theme.accent : Theme.surfaceStrong, in: Capsule())
+                                .background(myTeamOnly ? Theme.accent : Theme.surfaceStrong, in: Capsule()).foregroundStyle(myTeamOnly ? Theme.accentFg : Theme.text)
                         }
                     }
                 }

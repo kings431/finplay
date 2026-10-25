@@ -7,10 +7,12 @@ struct FinplayApp: App {
 
     var body: some Scene {
         WindowGroup {
+            let appearance = Appearance.shared
             RootView()
                 .environment(model)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(appearance.look.colorScheme)
                 .tint(Theme.accent)
+                .id(appearance.look)
         }
     }
 }

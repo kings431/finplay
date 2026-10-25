@@ -72,7 +72,7 @@ struct DownloadsView: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .scrollContentBackground(.hidden)
+        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
         .navigationTitle("Downloads")
         .screenBackground()
     }
