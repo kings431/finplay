@@ -141,7 +141,10 @@ struct HomeView: View {
         }
         .ignoresSafeArea(edges: .top)
         .screenBackground()
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationTitle("Home")
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload(force: true) }
         .task(id: model.accounts.current?.id) { await reload() }
     }

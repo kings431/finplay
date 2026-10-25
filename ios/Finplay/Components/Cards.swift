@@ -7,6 +7,7 @@ enum Route: Hashable {
     case person(name: String, id: String?)
     case playlist(Item)
     case genre(libraryId: String?, name: String, types: String)
+    case page(Destination)
 }
 
 /// Artwork over a steady colour, so a slow or missing image never leaves a hole.

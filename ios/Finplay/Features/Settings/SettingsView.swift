@@ -35,6 +35,12 @@ struct SettingsView: View {
                 Button(role: .destructive) { if let current = model.accounts.current { model.signOut(current) } } label: { Label("Sign out", systemImage: "rectangle.portrait.and.arrow.right") }
             }
 
+            Section("More") {
+                ForEach([Destination.playlists, .together], id: \.self) { destination in
+                    NavigationLink(value: Route.page(destination)) { Label(destination.title, systemImage: destination.symbol) }
+                }
+            }
+
             Section("Appearance") {
                 @Bindable var appearance = Appearance.shared
                 ForEach(Look.allCases) { look in

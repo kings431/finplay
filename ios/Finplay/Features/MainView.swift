@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The places you can go. On an iPhone they're tabs; on an iPad, a sidebar.
+/// The places you can go. Four tabs and search along the bottom; the rest from the buttons up top.
 enum Destination: Hashable, CaseIterable, Identifiable {
-    case home, library, liveTV, search, playlists, downloads, playOn, together, settings
+    case home, library, liveTV, favorites, search, playlists, downloads, playOn, together, dashboard, settings
     var id: Self { self }
 
     var title: String {
@@ -10,11 +10,13 @@ enum Destination: Hashable, CaseIterable, Identifiable {
         case .home: "Home"
         case .library: "Library"
         case .liveTV: "Live TV"
+        case .favorites: "Favorites"
         case .search: "Search"
         case .playlists: "Playlists"
         case .downloads: "Downloads"
         case .playOn: "Play on"
         case .together: "Watch together"
+        case .dashboard: "Dashboard"
         case .settings: "Settings"
         }
     }
@@ -22,108 +24,88 @@ enum Destination: Hashable, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .home: "house.fill"
-        case .library: "square.grid.2x2.fill"
+        case .library: "square.stack.fill"
         case .liveTV: "tv.fill"
+        case .favorites: "heart.fill"
         case .search: "magnifyingglass"
         case .playlists: "music.note.list"
-        case .downloads: "arrow.down.circle.fill"
+        case .downloads: "arrow.down.circle"
         case .playOn: "airplayvideo"
         case .together: "person.2.fill"
-        case .settings: "gearshape.fill"
+        case .dashboard: "chart.bar.xaxis"
+        case .settings: "gearshape"
         }
     }
 }
 
 struct MainView: View {
-    @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var selection: Destination = .home
 
     var body: some View {
-        Group {
-            TabLayout(selection: $selection)
+        TabView(selection: $selection) {
+            ForEach([Destination.home, .library, .liveTV, .favorites, .search], id: \.self) { destination in
+                NavigationStack { DestinationView(destination: destination, chrome: true) }
+                    .tag(destination)
+                    .toolbar(.hidden, for: .tabBar)
+            }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { FloatingTabBar(selection: $selection) }
         .overlay(alignment: .bottom) { MiniPlayerBar() }
     }
 }
 
-private struct TabLayout: View {
+/// Four tabs in one glass capsule and search in a circle beside it, on every device.
+private struct FloatingTabBar: View {
     @Binding var selection: Destination
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    private static let tabs: [Destination] = [.home, .library, .liveTV, .search]
-
     var body: some View {
-        TabView(selection: $selection) {
-            ForEach(Self.tabs, id: \.self) { destination in
-                NavigationStack { DestinationView(destination: destination) }
-                    .tabItem { Label(destination.title, systemImage: destination.symbol) }
-                    .tag(destination)
-                    .toolbar(sizeClass == .regular ? .hidden : .automatic, for: .tabBar)
-            }
-            NavigationStack { MoreView() }
-                .tabItem { Label("More", systemImage: "ellipsis") }
-                .tag(Destination.settings)
-                .toolbar(sizeClass == .regular ? .hidden : .automatic, for: .tabBar)
-        }
-        // iPadOS puts its tab bar at the top; the iPad uses the same bar along the bottom as the iPhone.
-        .safeAreaInset(edge: .bottom, spacing: 0) { if sizeClass == .regular { FloatingTabBar(selection: $selection) } }
-    }
-}
-
-/// The iPhone's bottom tab bar, for the iPad.
-private struct FloatingTabBar: View {
-    @Binding var selection: Destination
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach([Destination.home, .library, .liveTV, .search, .settings], id: \.self) { destination in
-                let on = selection == destination
-                Button { selection = destination } label: {
-                    VStack(spacing: 3) {
-                        Image(systemName: destination == .settings ? "ellipsis" : destination.symbol).font(.system(size: 22, weight: .semibold)).frame(height: 26)
-                        Text(destination == .settings ? "More" : destination.title).font(.caption2.weight(.semibold))
+        HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                ForEach([Destination.home, .library, .liveTV, .favorites], id: \.self) { destination in
+                    let on = selection == destination
+                    Button { selection = destination } label: {
+                        VStack(spacing: 3) {
+                            Image(systemName: destination.symbol).font(.system(size: 21, weight: .semibold)).frame(height: 25)
+                            Text(destination.title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(on ? Theme.accent : Theme.muted)
+                        .frame(maxWidth: .infinity).padding(.vertical, 8)
+                        .background(on ? Theme.surfaceStrong : .clear, in: Capsule())
                     }
-                    .foregroundStyle(on ? Theme.accent : Theme.muted)
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-                    .background(on ? Theme.surfaceStrong : .clear, in: Capsule())
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
             }
+            .padding(5)
+            .glassCapsule()
+            Button { selection = .search } label: {
+                Image(systemName: "magnifyingglass").font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(selection == .search ? Theme.accent : Theme.text)
+                    .frame(width: 62, height: 62)
+                    .glassCircle()
+            }
+            .buttonStyle(.plain)
         }
-        .padding(6)
-        .frame(maxWidth: 560)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().stroke(Theme.line, lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 4)
-        .padding(.bottom, 8)
+        .frame(maxWidth: sizeClass == .regular ? 620 : .infinity)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 4)
     }
 }
 
-private struct SidebarLayout: View {
-    @Binding var selection: Destination
-    @Environment(AppModel.self) private var model
+extension View {
+    func glassCapsule() -> some View {
+        background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(Theme.line, lineWidth: 1)).shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+    }
 
-    var body: some View {
-        NavigationSplitView {
-            List(selection: Binding<Destination?>(get: { selection }, set: { if let value = $0 { selection = value } })) {
-                Section {
-                    ForEach([Destination.home, .library, .liveTV, .search], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                }
-                Section("You") {
-                    ForEach([Destination.playlists, .downloads, .playOn, .together, .settings], id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
-                }
-            }
-            .navigationTitle("Finplay")
-            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
-        } detail: {
-            NavigationStack { DestinationView(destination: selection) }
-                .id(selection)
-        }
+    func glassCircle() -> some View {
+        background(.regularMaterial, in: Circle()).overlay(Circle().stroke(Theme.line, lineWidth: 1)).shadow(color: .black.opacity(0.18), radius: 14, y: 4)
     }
 }
 
 struct DestinationView: View {
     let destination: Destination
+    var chrome = false
+    @Environment(AppModel.self) private var model
 
     var body: some View {
         Group {
@@ -131,28 +113,45 @@ struct DestinationView: View {
             case .home: HomeView()
             case .library: LibraryListView()
             case .liveTV: LiveTVView()
+            case .favorites: FavoritesView()
             case .search: SearchView()
             case .playlists: PlaylistsView()
             case .downloads: DownloadsView()
             case .playOn: PlayOnView()
             case .together: TogetherView()
+            case .dashboard: DashboardView()
             case .settings: SettingsView()
             }
         }
+        .toolbar { if chrome { chromeButtons } }
         .finplayDestinations()
+    }
+
+    /// Downloads at the top left; casting, the dashboard and settings at the top right.
+    @ToolbarContentBuilder
+    private var chromeButtons: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            NavigationLink(value: Route.page(.downloads)) { Image(systemName: Destination.downloads.symbol) }
+                .accessibilityLabel("Downloads")
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            NavigationLink(value: Route.page(.playOn)) {
+                Image(systemName: "airplayvideo").foregroundStyle(model.remote.target == nil ? Theme.text : Theme.accent)
+            }
+            .accessibilityLabel("Play on")
+            if model.isAdmin {
+                NavigationLink(value: Route.page(.dashboard)) { Image(systemName: Destination.dashboard.symbol) }
+                    .accessibilityLabel("Dashboard")
+            }
+            NavigationLink(value: Route.page(.settings)) { Image(systemName: Destination.settings.symbol) }
+                .accessibilityLabel("Settings")
+        }
     }
 }
 
-private struct MoreView: View {
+struct FavoritesView: View {
     var body: some View {
-        List {
-            ForEach([Destination.playlists, .downloads, .playOn, .together, .settings], id: \.self) { destination in
-                NavigationLink { DestinationView(destination: destination) } label: { Label(destination.title, systemImage: destination.symbol) }
-            }
-        }
-        .navigationTitle("More")
-        .scrollContentBackground(.hidden).listRowBackground(RowBackground())
-        .screenBackground()
+        BrowseGrid(title: "Favorites", base: .init(types: "Movie,Series,Episode,BoxSet", sortBy: "SortName", filters: "IsFavorite"), showsFilters: false)
     }
 }
 
@@ -166,6 +165,7 @@ extension View {
             case .person(let name, let id): PersonView(name: name, id: id)
             case .playlist(let playlist): PlaylistView(playlist: playlist)
             case .genre(let libraryId, let name, let types): GenreView(libraryId: libraryId, name: name, types: types)
+            case .page(let destination): DestinationView(destination: destination)
             }
         }
     }

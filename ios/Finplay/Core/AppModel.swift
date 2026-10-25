@@ -14,6 +14,8 @@ final class AppModel {
 
     /// A line shown briefly over the app ("Added to favorites").
     var toast: String?
+    /// Whether the signed-in user can open the server dashboard.
+    private(set) var isAdmin = false
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var clients: [String: JellyfinClient] = [:]
 
@@ -39,6 +41,9 @@ final class AppModel {
         clients[account.id] = made
         return made
     }
+
+    @MainActor
+    func refreshAdmin() async { isAdmin = await client?.isAdministrator() ?? false }
 
     /// Keeps the push socket on for the account in use, and off when nobody is signed in.
     func connectSocket() {

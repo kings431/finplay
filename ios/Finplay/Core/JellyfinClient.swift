@@ -447,6 +447,17 @@ final class JellyfinClient: @unchecked Sendable {
 
     /// Other apps signed in as this user. The server's own `ControllableByUserId` limit doesn't
     /// apply to administrators, who get everyone's devices, so the list is cut to this user's here.
+    /// Untyped JSON for the admin dashboard, whose responses are too varied to model.
+    func adminJSON(_ method: String = "GET", _ path: String, query: [String: String] = [:]) async throws -> Any {
+        let data = try await send(method, path, query: query, signOutOn401: false)
+        return data.isEmpty ? [:] : ((try? JSONSerialization.jsonObject(with: data)) ?? [:])
+    }
+
+    func isAdministrator() async -> Bool {
+        guard let me = try? await adminJSON("GET", "/Users/Me") as? [String: Any], let policy = me["Policy"] as? [String: Any] else { return false }
+        return policy["IsAdministrator"] as? Bool ?? false
+    }
+
     func mySessions() async throws -> [RemoteSession] {
         let sessions: [RemoteSession] = try await get("/Sessions", query: ["ActiveWithinSeconds": "1800"])
         func plain(_ id: String?) -> String { (id ?? "").replacingOccurrences(of: "-", with: "").lowercased() }

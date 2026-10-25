@@ -41,7 +41,7 @@ struct RootView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.toast)
-        .task(id: model.accounts.current?.id) { model.connectSocket() }
+        .task(id: model.accounts.current?.id) { model.connectSocket(); await model.refreshAdmin() }
         .fullScreenCover(item: $playback.session) { session in
             PlayerScreen(session: session)
                 .environment(model)

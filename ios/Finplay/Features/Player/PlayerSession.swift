@@ -128,7 +128,9 @@ final class PlayerSession: Identifiable {
             info = served
             source = chosen
             if let total = chosen.runTimeTicks, !isLive { duration = Double(total) / 10_000_000 } else if !isLive { duration = item.seconds }
-            let asset = AVURLAsset(url: url)
+            // Every request for this stream (playlists and segments too) carries the token, not just the first.
+            let headers = ["Authorization": JellyfinClient.authorization(deviceId: client.deviceId, token: client.account.token)]
+            let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
             let playerItem = AVPlayerItem(asset: asset)
             observeEnd(of: playerItem)
             pendingSeek = seconds > 0 ? seconds : nil
