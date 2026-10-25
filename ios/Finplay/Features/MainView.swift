@@ -78,6 +78,7 @@ private struct SidebarLayout: View {
                 }
             }
             .navigationTitle("Finplay")
+            .navigationSplitViewColumnWidth(min: 200, ideal: 240, max: 280)
         } detail: {
             NavigationStack { DestinationView(destination: selection) }
                 .id(selection)
