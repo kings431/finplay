@@ -81,7 +81,7 @@ struct SettingsView: View {
 
             Section("About") {
                 HStack { Text("Version"); Spacer(); Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").foregroundStyle(Theme.muted) }
-                Button("Clear image cache") { URLCache.shared.removeAllCachedResponses(); model.say("Cache cleared") }
+                Button("Clear image cache") { URLCache.shared.removeAllCachedResponses(); ImageStore.shared.clear(); model.say("Cache cleared") }
             }
         }
         .scrollContentBackground(.hidden).listRowBackground(RowBackground())

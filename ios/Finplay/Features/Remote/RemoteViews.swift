@@ -66,7 +66,7 @@ struct MiniPlayerBar: View {
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.tile(item?.name ?? device.deviceName ?? "tv"))
-                        if let item, let url = model.client?.thumbURL(item, maxWidth: 200) { AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear } }
+                        if let item, let url = model.client?.thumbURL(item, maxWidth: 200) { CachedImage(url: url) }
                         else { Image(systemName: "airplayvideo").foregroundStyle(.white.opacity(0.8)) }
                     }
                     .frame(width: 56, height: 40).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

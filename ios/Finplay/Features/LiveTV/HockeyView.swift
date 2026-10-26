@@ -173,7 +173,7 @@ private struct GameCard: View {
             ZStack {
                 Circle().fill(Theme.tile(team.abbrev))
                 Text(team.abbrev).font(.system(size: 11, weight: .bold)).foregroundStyle(Theme.text.opacity(0.85))
-                if let url = Sports.logoURL(team.abbrev) { AsyncImage(url: url) { $0.resizable().scaledToFit().padding(2) } placeholder: { Color.clear } }
+                if let url = Sports.logoURL(team.abbrev) { CachedImage(url: url, contentMode: .fit).padding(2) }
             }
             .frame(width: 44, height: 44)
             .clipShape(Circle())

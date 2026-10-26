@@ -20,13 +20,7 @@ struct RemoteImage: View {
         ZStack {
             Rectangle().fill(Theme.tile(name))
             if let url {
-                AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
-                    if let image = phase.image {
-                        image.resizable().aspectRatio(contentMode: contentMode)
-                    } else {
-                        Color.clear
-                    }
-                }
+                CachedImage(url: url, contentMode: contentMode)
             }
         }
         .clipped()
@@ -178,7 +172,7 @@ struct Pill: View {
         Text(text)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Theme.surfaceStrong, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(Theme.line, lineWidth: 1))
     }
 }
 

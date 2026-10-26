@@ -180,12 +180,21 @@ private struct HeroCarousel: View {
     var body: some View {
         let height: CGFloat = sizeClass == .regular ? 560 : 470
         ZStack(alignment: .bottom) {
-            TabView(selection: $index) {
+            // Slides are stacked and cross-faded, with every backdrop loaded up front, so changing
+            // slide never waits on the network or reloads a picture.
+            ZStack {
                 ForEach(Array(entries.enumerated()), id: \.offset) { offset, entry in
-                    HeroSlide(item: entry.item, label: entry.label).tag(offset)
+                    HeroSlide(item: entry.item, label: entry.label)
+                        .opacity(offset == index ? 1 : 0)
+                        .allowsHitTesting(offset == index)
+                        .zIndex(offset == index ? 1 : 0)
                 }
             }
-            .tabViewStyle(.page(indexDisplayMode: .never))
+            .animation(.easeInOut(duration: 0.7), value: index)
+            .gesture(DragGesture(minimumDistance: 24).onEnded { value in
+                guard entries.count > 1, abs(value.translation.width) > abs(value.translation.height) else { return }
+                step(value.translation.width < 0 ? 1 : -1)
+            })
             HStack(spacing: 6) {
                 ForEach(0..<entries.count, id: \.self) { dot in
                     Capsule().fill(dot == index ? Color.white : Color.white.opacity(0.35)).frame(width: dot == index ? 18 : 6, height: 6)
@@ -195,10 +204,15 @@ private struct HeroCarousel: View {
             .animation(.easeOut(duration: 0.2), value: index)
         }
         .frame(height: height)
-        .onReceive(timer) { _ in
-            guard entries.count > 1 else { return }
-            withAnimation { index = (index + 1) % entries.count }
+        .onReceive(timer) { _ in step(1) }
+        .task(id: entries.count) {
+            ImageStore.shared.prefetch(entries.flatMap { [model.client?.backdropURL($0.item), model.client?.logoURL($0.item)] })
         }
+    }
+
+    private func step(_ direction: Int) {
+        guard entries.count > 1 else { return }
+        index = (index + direction + entries.count) % entries.count
     }
 }
 
@@ -218,7 +232,7 @@ private struct HeroSlide: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(label.uppercased()).font(.caption.weight(.bold)).kerning(1.2).foregroundStyle(.white.opacity(0.75))
                 if let logo = model.client?.logoURL(item) {
-                    AsyncImage(url: logo) { $0.resizable().scaledToFit() } placeholder: { title }
+                    CachedImage(url: logo, contentMode: .fit)
                         .frame(maxWidth: 260, maxHeight: 80, alignment: .leading)
                 } else { title }
                 if let line = meta { Text(line).font(.footnote.weight(.medium)).foregroundStyle(.white.opacity(0.85)) }
@@ -232,7 +246,7 @@ private struct HeroSlide: View {
                     }
                     NavigationLink(value: Route.item(item)) {
                         Label("Info", systemImage: "info.circle").font(.headline).padding(.horizontal, 18).padding(.vertical, 11)
-                            .background(.white.opacity(0.2), in: Capsule()).foregroundStyle(.white)
+                            .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1)).foregroundStyle(.white)
                     }
                 }
                 .padding(.top, 4)

@@ -118,7 +118,7 @@ struct DetailView: View {
                     }
                 }
                 if let logo = model.client?.logoURL(item) {
-                    AsyncImage(url: logo) { $0.resizable().scaledToFit() } placeholder: { title }
+                    CachedImage(url: logo, contentMode: .fit)
                         .frame(maxWidth: 280, maxHeight: 90, alignment: .leading)
                 } else { title }
                 HStack(spacing: 8) {
@@ -202,7 +202,7 @@ struct DetailView: View {
     private func roundButton(_ symbol: String, on: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(on ? tint : Theme.text)
-                .frame(width: 44, height: 44).background(Theme.surfaceStrong, in: Circle())
+                .frame(width: 48, height: 48).background(.ultraThinMaterial, in: Circle()).overlay(Circle().stroke(Theme.line, lineWidth: 1))
         }
     }
 
@@ -301,7 +301,7 @@ struct DetailView: View {
                             Circle().fill(Theme.tile(person.name ?? "?"))
                             Text(String((person.name ?? "?").prefix(1))).font(.title2.weight(.bold)).foregroundStyle(.white.opacity(0.8))
                             if let url = model.client?.personURL(person) {
-                                AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { Color.clear }
+                                CachedImage(url: url)
                             }
                         }
                         .frame(width: 84, height: 84).clipShape(Circle())

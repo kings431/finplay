@@ -172,7 +172,7 @@ struct ChannelLogo: View {
             Theme.tile(channel.name)
             Text(channel.channelNumber ?? String(channel.name.prefix(3))).font(.footnote.weight(.bold)).foregroundStyle(Theme.text.opacity(0.85))
             if let url = model.client?.primaryURL(channel, maxWidth: 200) {
-                AsyncImage(url: url) { $0.resizable().scaledToFit().padding(6) } placeholder: { Color.clear }
+                CachedImage(url: url, contentMode: .fit).padding(6)
             }
         }
         .frame(width: size, height: size)
