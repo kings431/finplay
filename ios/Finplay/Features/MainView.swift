@@ -89,7 +89,7 @@ private struct FloatingTabBar: View {
                         }
                         .foregroundStyle(on ? Theme.accent : Theme.muted)
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .background(on ? Theme.surfaceStrong : AnyShapeStyle(Color.clear), in: Capsule())
+                        .background(on ? AnyShapeStyle(.white.opacity(0.16)) : AnyShapeStyle(Color.clear), in: Capsule()).overlay(Capsule().stroke(.white.opacity(on ? 0.22 : 0), lineWidth: 1))
                     }
                     .buttonStyle(.plain)
                 }
@@ -111,12 +111,17 @@ private struct FloatingTabBar: View {
 }
 
 extension View {
+    /// Liquid Glass on iOS 26, frosted material with a bright edge before that.
+    @ViewBuilder
     func glassCapsule() -> some View {
-        background(.regularMaterial, in: Capsule()).overlay(Capsule().stroke(Theme.line, lineWidth: 1)).shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: Capsule()) }
+        else { background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1)).shadow(color: .black.opacity(0.25), radius: 16, y: 6) }
     }
 
+    @ViewBuilder
     func glassCircle() -> some View {
-        background(.regularMaterial, in: Circle()).overlay(Circle().stroke(Theme.line, lineWidth: 1)).shadow(color: .black.opacity(0.18), radius: 14, y: 4)
+        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: Circle()) }
+        else { background(.ultraThinMaterial, in: Circle()).overlay(Circle().stroke(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1)).shadow(color: .black.opacity(0.25), radius: 16, y: 6) }
     }
 }
 
