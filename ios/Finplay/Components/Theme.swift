@@ -38,8 +38,12 @@ enum Theme {
     private static var tv: Bool { Appearance.shared.look == .tv }
 
     static var background: Color { pick(dark: tv ? rgb(15, 15, 18) : .black, light: rgb(245, 245, 247)) }
-    static var surface: Color { pick(dark: Color(white: 1, opacity: tv ? 0.09 : 0.06), light: Color(white: 0, opacity: 0.05)) }
-    static var surfaceStrong: Color { pick(dark: Color(white: 1, opacity: tv ? 0.16 : 0.12), light: Color(white: 0, opacity: 0.09)) }
+    /// Fills for chips, cards and inputs: frosted glass in the Apple TV look, a soft tint otherwise.
+    static var surface: AnyShapeStyle { glass ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(flatSurface) }
+    static var flatSurface: Color { pick(dark: Color(white: 1, opacity: tv ? 0.09 : 0.06), light: Color(white: 0, opacity: 0.05)) }
+    static var surfaceStrong: AnyShapeStyle { glass ? AnyShapeStyle(.thinMaterial) : AnyShapeStyle(flatStrong) }
+    static var flatStrong: Color { pick(dark: Color(white: 1, opacity: tv ? 0.16 : 0.12), light: Color(white: 0, opacity: 0.09)) }
+    private static var glass: Bool { Appearance.shared.glass }
     static var line: Color { pick(dark: Color(white: 1, opacity: tv ? 0.12 : 0.1), light: Color(white: 0, opacity: 0.1)) }
     static var muted: Color { pick(dark: tv ? rgb(152, 152, 159) : Color(white: 0.62), light: rgb(110, 110, 115)) }
     static var accent: Color { pick(dark: tv ? rgb(245, 245, 247) : rgb(79, 91, 255), light: rgb(59, 71, 230)) }

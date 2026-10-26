@@ -21,7 +21,7 @@ struct PlaylistsView: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(RowBackground())
             }
             if loaded && playlists.isEmpty { Text("No playlists yet. Add a title to one from its page or by long-pressing it.").font(.footnote).foregroundStyle(Theme.muted).listRowBackground(Color.clear) }
         }
@@ -80,7 +80,7 @@ struct PlaylistView: View {
                         }
                     }
                 }
-                .listRowBackground(Theme.surface)
+                .listRowBackground(RowBackground())
                 .swipeActions {
                     Button(role: .destructive) { remove(item) } label: { Label("Remove", systemImage: "trash") }
                 }

@@ -20,7 +20,7 @@ struct DashboardView: View {
                     ForEach(Tab.allCases, id: \.self) { entry in
                         Button { tab = entry } label: {
                             Text(entry.rawValue).font(.subheadline.weight(.semibold)).padding(.horizontal, 16).padding(.vertical, 9)
-                                .background(tab == entry ? Theme.invert : Theme.surfaceStrong, in: Capsule())
+                                .background(tab == entry ? AnyShapeStyle(Theme.invert) : Theme.surfaceStrong, in: Capsule())
                                 .foregroundStyle(tab == entry ? Theme.invertFg : Theme.text)
                         }
                         .buttonStyle(.plain)
@@ -243,7 +243,7 @@ private struct StatsSection: View {
                     ForEach([(7, "7 days"), (30, "30 days"), (90, "90 days"), (0, "All time")], id: \.0) { range in
                         Button { days = range.0 } label: {
                             Text(range.1).font(.footnote.weight(.semibold)).padding(.horizontal, 14).padding(.vertical, 7)
-                                .background(days == range.0 ? Theme.invert : Theme.surfaceStrong, in: Capsule())
+                                .background(days == range.0 ? AnyShapeStyle(Theme.invert) : Theme.surfaceStrong, in: Capsule())
                                 .foregroundStyle(days == range.0 ? Theme.invertFg : Theme.text)
                         }
                         .buttonStyle(.plain)

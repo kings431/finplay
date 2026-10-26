@@ -126,7 +126,7 @@ struct GuideView: View {
             }
             .padding(.horizontal, compact ? 0 : 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(airing ? Theme.accent.opacity(0.4) : Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(airing ? AnyShapeStyle(Theme.accent.opacity(0.4)) : Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         }
         .buttonStyle(.plain)
         .contextMenu {

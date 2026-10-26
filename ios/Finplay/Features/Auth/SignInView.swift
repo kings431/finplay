@@ -75,7 +75,7 @@ struct SignInView: View {
                                     Text(user.name).font(.subheadline.weight(.medium))
                                 }
                                 .padding(.horizontal, 12).padding(.vertical, 8)
-                                .background(username == user.name ? Theme.accent.opacity(0.35) : Theme.surface, in: Capsule())
+                                .background(username == user.name ? AnyShapeStyle(Theme.accent.opacity(0.35)) : Theme.surface, in: Capsule())
                             }
                             .buttonStyle(.plain)
                         }

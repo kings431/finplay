@@ -64,7 +64,7 @@ struct DownloadsView: View {
             ForEach(downloads.records) { record in
                 Button { play(record) } label: { row(record) }
                     .buttonStyle(.plain)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(RowBackground())
                     .swipeActions { Button(role: .destructive) { downloads.remove(record.id) } label: { Label("Delete", systemImage: "trash") }.tint(.red) }
             }
             if !downloads.records.isEmpty {

@@ -89,7 +89,7 @@ private struct FloatingTabBar: View {
                         }
                         .foregroundStyle(on ? Theme.accent : Theme.muted)
                         .frame(maxWidth: .infinity).padding(.vertical, 8)
-                        .background(on ? Theme.surfaceStrong : .clear, in: Capsule())
+                        .background(on ? Theme.surfaceStrong : AnyShapeStyle(Color.clear), in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }

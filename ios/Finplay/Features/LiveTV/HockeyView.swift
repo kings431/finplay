@@ -64,14 +64,14 @@ struct HockeyView: View {
                             }
                             .font(.subheadline.weight(.semibold))
                             .padding(.horizontal, 13).padding(.vertical, 7)
-                            .background(Calendar.current.isDate(day, inSameDayAs: selected) ? Theme.invert : Theme.surfaceStrong, in: Capsule())
+                            .background(Calendar.current.isDate(day, inSameDayAs: selected) ? AnyShapeStyle(Theme.invert) : Theme.surfaceStrong, in: Capsule())
                             .foregroundStyle(Calendar.current.isDate(day, inSameDayAs: selected) ? Theme.invertFg : Theme.text)
                         }
                     }
                     if !favorite.isEmpty {
                         Button { myTeamOnly.toggle() } label: {
                             Label("My team", systemImage: myTeamOnly ? "star.fill" : "star").font(.subheadline.weight(.semibold)).padding(.horizontal, 13).padding(.vertical, 7)
-                                .background(myTeamOnly ? Theme.accent : Theme.surfaceStrong, in: Capsule()).foregroundStyle(myTeamOnly ? Theme.accentFg : Theme.text)
+                                .background(myTeamOnly ? AnyShapeStyle(Theme.accent) : Theme.surfaceStrong, in: Capsule()).foregroundStyle(myTeamOnly ? Theme.accentFg : Theme.text)
                         }
                     }
                 }
@@ -140,7 +140,7 @@ private struct GameCard: View {
                             ForEach(options.prefix(5), id: \.channel.id) { option in
                                 Button { model.playback.play(option.channel) } label: {
                                     Text(shortName(option.channel)).font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 5)
-                                        .background(option.airing ? Theme.accent.opacity(0.5) : Theme.surfaceStrong, in: Capsule())
+                                        .background(option.airing ? AnyShapeStyle(Theme.accent.opacity(0.5)) : Theme.surfaceStrong, in: Capsule())
                                 }
                                 .buttonStyle(.plain)
                             }
