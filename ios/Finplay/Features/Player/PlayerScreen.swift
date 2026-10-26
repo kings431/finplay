@@ -126,45 +126,57 @@ struct PlayerScreen: View {
         )
     }
 
+    /// A frosted glass circle for a control floating over the picture.
+    private func glassButton(_ symbol: String, size: CGFloat = 46, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: size * 0.4, weight: .semibold)).frame(width: size, height: size)
+                .background(.ultraThinMaterial, in: Circle())
+                .overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+    }
+
     private var top: some View {
-        HStack(spacing: 14) {
-            Button { close() } label: { Image(systemName: "chevron.down").font(.title3.weight(.semibold)).frame(width: 44, height: 44) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(session.isLive ? session.item.name : (session.item.seriesName ?? session.item.name)).font(.headline).lineLimit(1)
-                if session.isLive, let program = session.nowAiring {
-                    Text(program.name).font(.footnote).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                } else if session.item.isEpisode {
-                    Text([session.item.episodeCode, session.item.name].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                }
+        HStack(spacing: 10) {
+            Button { close() } label: {
+                HStack(spacing: 6) { Image(systemName: "chevron.left").font(.system(size: 15, weight: .bold)); Text("Back").font(.subheadline.weight(.semibold)) }
+                    .padding(.horizontal, 16).frame(height: 46)
+                    .background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 1))
             }
-            Spacer()
+            .buttonStyle(.plain)
+            Spacer(minLength: 0)
             if !session.note.isEmpty { Text(session.note).font(.footnote).foregroundStyle(.white.opacity(0.75)) }
-            Button { casting = true; hideTask?.cancel() } label: { Image(systemName: "airplayvideo").font(.title3).frame(width: 40, height: 40) }
-            if session.canPictureInPicture && session.engine == .av {
-                Button { session.togglePictureInPicture(); wake() } label: { Image(systemName: "pip.enter").font(.title3).frame(width: 40, height: 40) }
-            }
+            glassButton("airplayvideo") { casting = true; hideTask?.cancel() }
+            if session.canPictureInPicture && session.engine == .av { glassButton("pip.enter") { session.togglePictureInPicture(); wake() } }
             optionsMenu
         }
         .foregroundStyle(.white)
     }
 
     private var center: some View {
-        HStack(spacing: 44) {
-            if !session.isLive {
-                Button { session.skip(-10); wake() } label: { Image(systemName: "gobackward.10").font(.system(size: 34)) }
-            }
+        HStack(spacing: 28) {
+            if !session.isLive { glassButton("gobackward.10", size: 58) { session.skip(-10); wake() } }
             Button { session.togglePlay(); wake() } label: {
-                Image(systemName: session.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 52)).frame(width: 80, height: 80)
+                Image(systemName: session.isPlaying ? "pause.fill" : "play.fill").font(.system(size: 34)).foregroundStyle(.black)
+                    .frame(width: 84, height: 84).background(.white, in: Circle()).shadow(color: .black.opacity(0.35), radius: 14, y: 6)
             }
-            if !session.isLive {
-                Button { session.skip(30); wake() } label: { Image(systemName: "goforward.30").font(.system(size: 34)) }
-            }
+            .buttonStyle(.plain)
+            if !session.isLive { glassButton("goforward.30", size: 58) { session.skip(30); wake() } }
         }
         .foregroundStyle(.white)
     }
 
+    /// Title, timeline and times in one rounded glass panel.
     private var bottom: some View {
-        VStack(spacing: 6) {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(session.isLive ? session.item.name : (session.item.seriesName ?? session.item.name)).font(.headline).lineLimit(1)
+                if session.isLive, let program = session.nowAiring {
+                    Text(program.name).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                } else if session.item.isEpisode {
+                    Text([session.item.episodeCode, session.item.name].filter { !$0.isEmpty }.joined(separator: " · ")).font(.footnote).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                }
+            }
             if session.isLive {
                 liveBar
             } else {
@@ -182,18 +194,21 @@ struct PlayerScreen: View {
                     },
                     onEnd: { session.endScrub(at: scrub ?? session.position); scrub = nil; wake() }
                 )
-                .frame(height: 34)
+                .frame(height: 30)
                 .overlay(alignment: .top) { scrubPreview }
                 HStack {
-                    Text(Format.clock(scrub ?? session.position))
+                    Text(Format.clock(scrub ?? session.position)).padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(Theme.accent, in: Capsule()).foregroundStyle(Theme.accentFg)
                     Spacer()
-                    Text(Format.clock(session.duration))
+                    Text("-" + Format.clock(max(0, session.duration - (scrub ?? session.position)))).foregroundStyle(.white.opacity(0.75))
                 }
-                .font(.system(size: 13, weight: .semibold).monospacedDigit()).foregroundStyle(.white.opacity(0.8))
-                .padding(.horizontal, 2)
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
             }
         }
-        .padding(.bottom, 8)
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.2), lineWidth: 1))
+        .padding(.bottom, 6)
         .foregroundStyle(.white)
     }
 
@@ -250,7 +265,8 @@ struct PlayerScreen: View {
                 }
             }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.title3).frame(width: 40, height: 40)
+            Image(systemName: "ellipsis").font(.system(size: 18, weight: .semibold)).frame(width: 46, height: 46)
+                .background(.ultraThinMaterial, in: Circle()).overlay(Circle().stroke(.white.opacity(0.22), lineWidth: 1))
         }
     }
 
