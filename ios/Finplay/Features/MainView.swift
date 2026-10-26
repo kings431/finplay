@@ -111,17 +111,17 @@ private struct FloatingTabBar: View {
 }
 
 extension View {
-    /// Liquid Glass on iOS 26, frosted material with a bright edge before that.
-    @ViewBuilder
+    /// The same quiet dark glass as the toolbar buttons up top: a deep tint over a light blur, with a thin edge.
     func glassCapsule() -> some View {
-        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: Capsule()) }
-        else { background(.ultraThinMaterial, in: Capsule()).overlay(Capsule().stroke(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1)).shadow(color: .black.opacity(0.25), radius: 16, y: 6) }
+        background(Capsule().fill(.ultraThinMaterial).overlay(Capsule().fill(Color.black.opacity(0.28))))
+            .overlay(Capsule().stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 14, y: 5)
     }
 
-    @ViewBuilder
     func glassCircle() -> some View {
-        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: Circle()) }
-        else { background(.ultraThinMaterial, in: Circle()).overlay(Circle().stroke(LinearGradient(colors: [.white.opacity(0.35), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1)).shadow(color: .black.opacity(0.25), radius: 16, y: 6) }
+        background(Circle().fill(.ultraThinMaterial).overlay(Circle().fill(Color.black.opacity(0.28))))
+            .overlay(Circle().stroke(LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: .black.opacity(0.3), radius: 14, y: 5)
     }
 }
 
