@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "../session";
 import { usePlayback } from "../playback";
@@ -79,24 +79,21 @@ export function metaLine(item: BaseItem) {
   return parts.filter(Boolean);
 }
 
-/** An image that fades in once decoded, and leaves its placeholder if it fails. */
+/** A card or backdrop image. Always visible once the TV draws it: no load-state
+ * gate, which on a slow TV could miss the load event and leave it hidden. A
+ * broken image hides itself so the title underneath shows instead. */
 export function Img({ src, className, alt = "" }: { src?: string; className?: string; alt?: string }) {
-  const [state, setState] = useState<"loading" | "ready" | "failed">(src ? "loading" : "failed");
-  useEffect(() => setState(src ? "loading" : "failed"), [src]);
-  if (!src || state === "failed") return null;
+  if (!src) return null;
   return (
     <img
-      // A cached image can finish before React listens for load.
-      ref={(element) => {
-        if (element?.complete && element.naturalWidth > 0 && state === "loading") setState("ready");
-      }}
-      className={`${className ?? ""} img ${state === "ready" ? "ready" : ""}`}
+      key={src}
+      className={className ? `${className} img` : "img"}
       src={src}
       alt={alt}
-      loading="lazy"
       decoding="async"
-      onLoad={() => setState("ready")}
-      onError={() => setState("failed")}
+      onError={(event) => {
+        event.currentTarget.style.visibility = "hidden";
+      }}
     />
   );
 }

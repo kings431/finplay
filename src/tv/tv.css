@@ -29,9 +29,8 @@ h1, h2, p { margin: 0; }
 img { display: block; }
 .muted { color: var(--muted); }
 
-/* Images fade in once decoded, so a row never flashes half-drawn. */
-.img { opacity: 0; transition: opacity 180ms linear; }
-.img.ready { opacity: 1; }
+/* Images fade in as they arrive; a CSS animation needs no load event. */
+.img { animation: fade 200ms ease-out both; }
 
 .wordmark-light { display: none; }
 .splash { height: 100%; display: grid; place-items: center; }
