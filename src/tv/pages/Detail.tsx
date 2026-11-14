@@ -144,10 +144,12 @@ function Seasons({ series }: { series: BaseItem }) {
       ) : null}
       <section className="row" data-row>
         <h2 className="row-title">{seasons.data.find((season) => season.Id === seasonId)?.Name ?? "Episodes"}</h2>
-        <div className="row-track episodes" data-track>
-          {(episodes.data ?? []).map((episode) => (
-            <EpisodeCard key={episode.Id} episode={episode} disabled={busy} onSelect={() => void play(episode, { resume: true })} />
-          ))}
+        <div className="row-track">
+          <div className="row-strip" data-track>
+            {(episodes.data ?? []).map((episode) => (
+              <EpisodeCard key={episode.Id} episode={episode} disabled={busy} onSelect={() => void play(episode, { resume: true })} />
+            ))}
+          </div>
         </div>
       </section>
     </>
@@ -180,13 +182,15 @@ function Cast({ item }: { item: BaseItem }) {
   return (
     <section className="row cast" data-row>
       <h2 className="row-title">Cast</h2>
-      <div className="row-track" data-track>
+      <div className="row-track">
+        <div className="row-strip">
         {people.map((person) => (
           <div key={`${person.Id}-${person.Role}`} className="person">
             <strong>{person.Name}</strong>
             {person.Role ? <span>{person.Role}</span> : null}
           </div>
         ))}
+        </div>
       </div>
     </section>
   );

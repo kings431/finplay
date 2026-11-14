@@ -20,6 +20,10 @@ export function setLastChannel(id: string) {
 }
 
 /** The channel `step` places from `current` in the lineup, wrapping around. */
+export function hasLineup() {
+  return lineup.length > 0;
+}
+
 export function neighbour(current: string, step: number): BaseItem | null {
   if (!lineup.length) return null;
   const at = lineup.findIndex((channel) => channel.Id === current);

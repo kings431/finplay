@@ -96,6 +96,15 @@ export function installDiag() {
     },
     true,
   );
+  // Every key that isn't an arrow or OK, to see what the remote sends.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (/^Arrow|^Enter$/.test(event.key)) return;
+      diag("key", `${event.key} (${event.keyCode})`);
+    },
+    true,
+  );
   // The red button: "this is where it went wrong", with what the player was doing.
   window.addEventListener(
     "keydown",

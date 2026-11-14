@@ -175,8 +175,10 @@ export function Row({ title, children, top }: { title: string; children: ReactNo
   return (
     <section className="row" data-row data-top={top || undefined}>
       <h2 className="row-title">{title}</h2>
-      <div className="row-track" data-track>
-        {children}
+      <div className="row-track">
+        <div className="row-strip" data-track>
+          {children}
+        </div>
       </div>
     </section>
   );

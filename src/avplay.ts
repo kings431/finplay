@@ -70,6 +70,27 @@ export function setTvEngine(engine: "native" | "browser") {
   }
 }
 
+const LIVE_KEY = "finplay.tvLive";
+
+/** How live TV reaches the TV: "server" has Jellyfin repackage it as HLS (steady
+ * timing, re-encoded audio, rides out a source that stalls or repeats);
+ * "direct" passes the tuner's stream through untouched. */
+export function tvLiveMode(): "server" | "direct" {
+  try {
+    return localStorage.getItem(LIVE_KEY) === "direct" ? "direct" : "server";
+  } catch {
+    return "server";
+  }
+}
+
+export function setTvLiveMode(mode: "server" | "direct") {
+  try {
+    localStorage.setItem(LIVE_KEY, mode);
+  } catch {
+    // Private storage: the default stays.
+  }
+}
+
 /** The <object> AVPlay draws through. It has to exist and cover the screen. */
 export function avplayObject() {
   let object = document.getElementById("av-player") as HTMLObjectElement | null;

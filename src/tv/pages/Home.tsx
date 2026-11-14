@@ -117,14 +117,15 @@ export function Home() {
       <div
         className="home-rows"
         data-scroll
+        data-snap="top"
         onFocus={(event) => {
           // Two rows from the end of what's drawn, draw more.
-          const sections = [...event.currentTarget.querySelectorAll(":scope > .row")];
+          const sections = [...event.currentTarget.querySelectorAll(".home-rows-content > .row")];
           const at = sections.findIndex((section) => section.contains(event.target as Node));
           if (at >= drawn - 2 && drawn < rows.length) setDrawn((count) => count + MORE_ROWS);
         }}
       >
-        {rows.slice(0, drawn)}
+        <div className="home-rows-content">{rows.slice(0, drawn)}</div>
       </div>
     </div>
   );

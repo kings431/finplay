@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSession } from "../../session";
 import { loadSettings, QUALITY_RATES, saveSettings } from "../../settings";
 import { VERSION } from "../../jellyfin";
-import { avplay, setTvEngine, tvEngine } from "../../avplay";
+import { avplay, setTvEngine, setTvLiveMode, tvEngine, tvLiveMode } from "../../avplay";
 import { setCrashReporting } from "../../crash";
 import type { Settings as Prefs } from "../../types";
 import { usePageFocus } from "../ui";
@@ -38,6 +38,7 @@ export function Settings() {
   const { username, server, logout, addAccount, accounts } = useSession();
   const [prefs, setPrefs] = useState(loadSettings);
   const [engine, setEngine] = useState(tvEngine);
+  const [liveMode, setLiveMode] = useState(tvLiveMode);
   const navigate = useNavigate();
   usePageFocus(true);
 
@@ -83,6 +84,19 @@ export function Settings() {
           onPick={(value) => {
             setTvEngine(value);
             setEngine(value);
+          }}
+        />
+        <Choice
+          label="Live TV"
+          hint="Through Jellyfin repackages channels so a stream that stalls or repeats doesn't loop or lose its sound. Direct passes the channel through untouched."
+          value={liveMode}
+          options={[
+            { value: "server" as const, label: "Through Jellyfin (steadier)" },
+            { value: "direct" as const, label: "Direct" },
+          ]}
+          onPick={(value) => {
+            setTvLiveMode(value);
+            setLiveMode(value);
           }}
         />
         <Choice

@@ -5,7 +5,9 @@ import { playerRequest } from "../../player";
 import { webNextTitle, webPlayNext, webSegment } from "../../webplayer";
 import type { BaseItem } from "../../types";
 import { enterRow, focusElement } from "../nav";
-import { neighbour, setLastChannel } from "../lineup";
+import { hasLineup, neighbour, setLastChannel, setLineup } from "../lineup";
+import { useSession } from "../../session";
+import { diag } from "../diag";
 import { Spinner } from "../ui";
 
 /** Controls fade after this long untouched while playing. */
@@ -100,16 +102,23 @@ export function Player() {
     [commit, wake],
   );
 
+  const { client } = useSession();
   const zap = useCallback(
-    (step: number) => {
+    async (step: number) => {
       if (!active || active.item.Type !== "TvChannel") return;
+      // Started from Home, another device or a game: step through every channel.
+      if (!hasLineup() && client) {
+        say("Loading channels…");
+        setLineup((await client.liveChannels()).Items ?? []);
+      }
       const next = neighbour(active.item.Id, step);
+      diag("zap", `${step > 0 ? "up" : "down"} → ${next?.Name ?? "none"}`);
       if (!next || next.Id === active.item.Id) return;
       setLastChannel(next.Id);
       say(`${next.ChannelNumber ? `${next.ChannelNumber} · ` : ""}${next.Name}`);
       void play(next, { fromStart: true, local: true, returnTo: active.returnTo ?? "/livetv" });
     },
-    [active, play, say],
+    [active, play, say, client],
   );
 
   useEffect(() => {
@@ -184,7 +193,7 @@ export function Player() {
         case "MediaTrackNext":
         case "MediaTrackPrevious":
           consume();
-          if (now.live) zap(key === "ChannelUp" || key === "MediaTrackNext" ? 1 : -1);
+          if (now.live) void zap(key === "ChannelUp" || key === "MediaTrackNext" ? 1 : -1);
           else if (key === "MediaTrackNext" && webNextTitle()) webPlayNext();
           return;
       }
@@ -311,10 +320,10 @@ export function Player() {
           </button>
           {live ? (
             <>
-              <button className="btn" onClick={() => zap(-1)}>
+              <button className="btn" onClick={() => void zap(-1)}>
                 ‹ Channel
               </button>
-              <button className="btn" onClick={() => zap(1)}>
+              <button className="btn" onClick={() => void zap(1)}>
                 Channel ›
               </button>
             </>
@@ -376,12 +385,14 @@ function Menu({ title, options, onPick }: { title: string; options: { key: numbe
     <div className="menu" data-layer ref={list}>
       <h2>{title}</h2>
       <div className="menu-list" data-scroll>
+        <div className="menu-items">
         {options.map((option) => (
           <button key={option.key} role="menuitemradio" aria-checked={option.on} className={`menu-item${option.on ? " on" : ""}`} onClick={() => onPick(option.key)}>
             <span className="menu-check">{option.on ? "✓" : ""}</span>
             {option.label}
           </button>
         ))}
+        </div>
       </div>
     </div>
   );

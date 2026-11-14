@@ -18,7 +18,12 @@ type Direction = "up" | "down" | "left" | "right";
 function visible(element: HTMLElement) {
   if (element.closest("[inert], [aria-hidden='true']")) return false;
   const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0;
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  // A card slid out of its row's window can't be reached sideways from another row.
+  const strip = element.closest("[data-track]");
+  const window = strip?.parentElement?.getBoundingClientRect();
+  if (window && (rect.right <= window.left + 2 || rect.left >= window.right - 2)) return false;
+  return true;
 }
 
 /** Where focus may go: inside the topmost open layer (a menu or dialog), else the whole app. */
@@ -109,28 +114,68 @@ function nearest(from: HTMLElement, direction: Direction, list: HTMLElement[]) {
   return best;
 }
 
-/** Scroll the card's track and the page just enough to show it, without animation:
- * smooth scrolling repaints every frame, which a TV's CPU feels. */
+/** Where `element` sits inside `container`, in layout pixels: transforms
+ * (the slide itself, a focused card's zoom) don't count. */
+function offsetWithin(element: HTMLElement, container: HTMLElement, axis: "x" | "y") {
+  let total = 0;
+  let node: HTMLElement | null = element;
+  while (node && node !== container) {
+    total += axis === "x" ? node.offsetLeft : node.offsetTop;
+    const parent = node.offsetParent as HTMLElement | null;
+    // Stepped past the container: measure from it instead.
+    if (parent && !container.contains(parent) && parent !== container) {
+      return (axis === "x" ? element.getBoundingClientRect().left - container.getBoundingClientRect().left : element.getBoundingClientRect().top - container.getBoundingClientRect().top) + offset(container);
+    }
+    node = parent;
+  }
+  return total;
+}
+
+function offset(content: HTMLElement) {
+  return Number(content.dataset.offset || 0);
+}
+
+/** Slides a row or page with a transform, so the TV's GPU moves it: scrolling
+ * a box repaints it every frame on Chromium 85, which is what felt laggy. */
+function slide(content: HTMLElement, axis: "x" | "y", to: number) {
+  const rounded = Math.round(to);
+  if (rounded === offset(content)) return;
+  content.dataset.offset = String(rounded);
+  content.style.transform = axis === "x" ? `translate3d(${-rounded}px, 0, 0)` : `translate3d(0, ${-rounded}px, 0)`;
+}
+
+/** Slide the card's row and the page just enough to show it (or, where the page
+ * asks with data-snap="top", bring its row to the top). */
 export function reveal(element: HTMLElement) {
-  const track = element.closest<HTMLElement>("[data-track]");
-  if (track) {
-    const box = track.getBoundingClientRect();
-    const rect = element.getBoundingClientRect();
-    const pad = Math.min(96, box.width * 0.08);
-    if (rect.left < box.left + pad) track.scrollLeft -= box.left + pad - rect.left;
-    else if (rect.right > box.right - pad) track.scrollLeft += rect.right - (box.right - pad);
+  const strip = element.closest<HTMLElement>("[data-track]");
+  const window = strip?.parentElement;
+  if (strip && window) {
+    const width = window.clientWidth;
+    const pad = parseFloat(getComputedStyle(strip).paddingLeft) || 0;
+    const left = offsetWithin(element, strip, "x");
+    const right = left + element.offsetWidth;
+    let current = offset(strip);
+    if (left - current < pad) current = left - pad;
+    else if (right - current > width - pad) current = right - (width - pad);
+    const last = strip.lastElementChild as HTMLElement | null;
+    const end = last ? offsetWithin(last, strip, "x") + last.offsetWidth + pad : 0;
+    slide(strip, "x", Math.max(0, Math.min(current, end - width)));
   }
   const page = element.closest<HTMLElement>("[data-scroll]");
-  if (page) {
-    const box = page.getBoundingClientRect();
-    // A whole row in view, with its heading.
-    const row = element.closest<HTMLElement>("[data-row]") ?? element;
-    const rect = row.getBoundingClientRect();
-    const top = box.top + box.height * 0.12;
-    const bottom = box.bottom - box.height * 0.08;
-    if (element.hasAttribute("data-top") || row.hasAttribute("data-top")) page.scrollTop = 0;
-    else if (rect.top < top) page.scrollTop -= top - rect.top;
-    else if (rect.bottom > bottom) page.scrollTop += Math.min(rect.bottom - bottom, rect.top - top);
+  const content = page?.firstElementChild as HTMLElement | null;
+  if (page && content) {
+    const height = page.clientHeight;
+    const row = (element.closest<HTMLElement>("[data-row]") ?? element) as HTMLElement;
+    const inside = content.contains(row) ? row : element;
+    const top = offsetWithin(inside, content, "y");
+    const bottom = top + inside.offsetHeight;
+    let current = offset(content);
+    if (element.hasAttribute("data-top") || inside.hasAttribute("data-top")) current = 0;
+    else if (page.dataset.snap === "top") current = top - height * 0.02;
+    else if (top - current < height * 0.1) current = top - height * 0.1;
+    else if (bottom - current > height * 0.92) current = Math.min(bottom - height * 0.92, top - height * 0.1);
+    const max = Math.max(0, content.offsetHeight - height);
+    slide(content, "y", Math.max(0, Math.min(current, max)));
   }
 }
 
@@ -175,13 +220,12 @@ function move(direction: Direction) {
     focusElement(target);
     return;
   }
-  // Left and right stay in the row while it has cards that way.
+  // Left and right never leave a row: at its end Left opens the menu and Right stops.
   if (row) {
     const target = nearest(active, direction, list.filter((element) => element.closest("[data-row]") === row));
-    if (target) {
-      focusElement(target);
-      return;
-    }
+    if (target) focusElement(target);
+    else if (direction === "left") focusRail();
+    return;
   }
   const target = nearest(active, direction, list);
   if (target) {

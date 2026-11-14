@@ -212,7 +212,7 @@ function Guide({ channels }: { channels: BaseItem[] }) {
   return (
     <div className="guide-page">
       <GuideInfo channel={focused} program={focusedProgram} now={now} />
-      <div className="guide" ref={grid} data-scroll onKeyDown={onKey}>
+      <div className="guide" ref={grid} onKeyDown={onKey}>
         <div className="guide-times">
           <span className="guide-corner">{new Date(windowStart).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span>
           <div className="guide-slots">
@@ -223,6 +223,7 @@ function Guide({ channels }: { channels: BaseItem[] }) {
             ))}
           </div>
         </div>
+        <div className="guide-scroll" data-scroll>
         <div className="guide-body" style={{ height: `${channels.length * ROW}rem` }}>
           {nowLeft !== null ? <span className="guide-now" style={{ left: `${CHANNEL_COLUMN + nowLeft}rem` }} /> : null}
           {channels.slice(from, to).map((channel, offset) => {
@@ -287,6 +288,7 @@ function Guide({ channels }: { channels: BaseItem[] }) {
               </div>
             );
           })}
+        </div>
         </div>
       </div>
     </div>
@@ -355,9 +357,11 @@ function Games({ channels }: { channels: BaseItem[] }) {
   };
   return (
     <div className="games" data-scroll>
-      {games.map((game) => (
-        <GameRow key={game.id} game={game} channels={channels} disabled={busy} onWatch={watch} />
-      ))}
+      <div className="games-list">
+        {games.map((game) => (
+          <GameRow key={game.id} game={game} channels={channels} disabled={busy} onWatch={watch} />
+        ))}
+      </div>
     </div>
   );
 }

@@ -29,6 +29,8 @@ import {
 } from "./media";
 import type { PlayRequest } from "./player";
 import { webAudioTrack, webSubtitle } from "./webplayer";
+import { tvLiveMode } from "./avplay";
+import { tv } from "./tv";
 import { openFailed, reportPlaybackFailure, serverError, type PlaybackAction } from "./crash";
 import type { BaseItem, MediaSegment, MediaSource, MediaStream, PlayMethod, PlayerEvent, PlaybackInfo } from "./types";
 
@@ -671,6 +673,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
           audioIndex: options?.audioIndex,
           subtitleIndex: askedSubtitle,
           maxBitrate: settings.maxBitrate,
+          // On the TV, live channels come through Jellyfin as HLS unless set to direct.
+          direct: tv && target.item.Type === "TvChannel" && tvLiveMode() === "server" ? false : undefined,
         });
         let source = sourceOf(info.MediaSources ?? [], options?.mediaSourceId);
         if (!source) throw new Error("Jellyfin did not return a media source.");

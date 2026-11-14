@@ -172,6 +172,20 @@ function PlaybackLog() {
   return null;
 }
 
+/** From pressing play until the picture is up: a calm spinner in the middle of the screen. */
+function Starting() {
+  const { busy, active } = usePlayback();
+  const location = useLocation();
+  // The player draws its own once it's open.
+  if (!busy || location.pathname.startsWith("/playing")) return null;
+  return (
+    <div className="starting" role="status">
+      <span className="spinner" />
+      <span>{active?.item.Type === "TvChannel" ? "Tuning…" : "Starting…"}</span>
+    </div>
+  );
+}
+
 /** Playback errors from anywhere, including streams started from another device. */
 function PlaybackError() {
   const { error, clearError } = usePlayback();
@@ -208,6 +222,7 @@ export function TvApp() {
                   <Route path="*" element={<Navigate to="/" replace />} />
                 </Routes>
                 <BackKey />
+                <Starting />
                 <PlaybackError />
                 <PlaybackLog />
               </RemoteProvider>
