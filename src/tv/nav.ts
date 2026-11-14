@@ -134,15 +134,33 @@ export function reveal(element: HTMLElement) {
   }
 }
 
+/** The last thing focused outside the menu, for Right out of the menu. */
+let lastContent: HTMLElement | null = null;
+
+const inRail = (element: Element) => Boolean(element.closest("[data-rail]"));
+
 function move(direction: Direction) {
   const active = document.activeElement as HTMLElement | null;
-  const list = candidates();
-  if (!active || active === document.body || !list.includes(active)) {
+  const all = candidates();
+  if (!active || active === document.body || !all.includes(active)) {
     focusInitial(scope() === document ? document : (scope() as HTMLElement));
     return;
   }
+  const railFocused = inRail(active);
+  if (railFocused) {
+    // Up and down stay in the menu; Right goes back to where the page was left.
+    if (direction === "right") {
+      if (lastContent?.isConnected && visible(lastContent)) focusElement(lastContent);
+      else focusInitial();
+      return;
+    }
+    if (direction === "left") return;
+    focusElement(nearest(active, direction, all.filter(inRail)));
+    return;
+  }
+  // On the page, the menu is only reached by pressing Left with nothing further left.
+  const list = all.filter((element) => !inRail(element));
   const row = active.closest("[data-row]");
-  // Up and down into another row land where that row was left.
   if (direction === "up" || direction === "down") {
     const target = nearest(active, direction, list);
     if (!target) return;
@@ -159,14 +177,24 @@ function move(direction: Direction) {
   }
   // Left and right stay in the row while it has cards that way.
   if (row) {
-    const inRow = list.filter((element) => element.closest("[data-row]") === row);
-    const target = nearest(active, direction, inRow);
+    const target = nearest(active, direction, list.filter((element) => element.closest("[data-row]") === row));
     if (target) {
       focusElement(target);
       return;
     }
   }
-  focusElement(nearest(active, direction, list));
+  const target = nearest(active, direction, list);
+  if (target) {
+    focusElement(target);
+    return;
+  }
+  if (direction === "left") focusRail();
+}
+
+/** Into the menu, on the page that's open. */
+export function focusRail() {
+  const rail = candidates().filter(inRail);
+  return focusElement(rail.find((element) => element.classList.contains("active")) ?? rail[0]);
 }
 
 const DIRECTIONS: Record<string, Direction> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
@@ -176,6 +204,7 @@ export function installNav() {
     const target = event.target as HTMLElement;
     const row = target.closest?.("[data-row]");
     if (row) lastInRow.set(row, target);
+    if (target.closest && !target.closest("[data-rail]") && !target.closest("[data-layer]")) lastContent = target;
   });
   // Bubble phase: the player and open menus listen in capture and take the keys they want first.
   window.addEventListener("keydown", (event) => {

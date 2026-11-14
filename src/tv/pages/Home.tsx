@@ -2,10 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSession } from "../../session";
 import { useCached } from "../../cache";
 import type { BaseItem } from "../../types";
+import { dayNumber, discoveryRows, topRow } from "../../homeRows";
 import { backdrop, ChannelCard, Img, logo, metaLine, PosterCard, Row, Spinner, useOpen, usePageFocus, WideCard } from "../ui";
 
 /** How long focus rests on a card before the backdrop follows it; skimming a row loads nothing. */
 const SETTLE_MS = 350;
+/** Rows drawn at first, and how many more join as focus nears the last one; a TV builds a long page slowly. */
+const FIRST_ROWS = 6;
+const MORE_ROWS = 4;
 
 export function Home() {
   const { client, views, userId } = useSession();
@@ -33,19 +37,19 @@ export function Home() {
     { maxAge: 60_000 },
   );
 
-  const continuing = useMemo(() => {
-    const seen = new Set<string>();
-    const list: BaseItem[] = [];
-    for (const item of [...(resume.data ?? []), ...(nextUp.data ?? [])]) {
-      const key = item.SeriesId ?? item.Id;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      list.push(item);
-    }
-    return list;
-  }, [resume.data, nextUp.data]);
+  // The same rows as the desktop Home after the basics.
+  const top = useCached(client ? `home-top:${userId}:${dayNumber()}` : null, () => topRow(client!), { maxAge: 30 * 60_000, persist: true });
+  const more = useCached(client ? `home-more:${userId}` : null, () => discoveryRows(client!), { maxAge: 20 * 60_000, persist: true });
+  const [drawn, setDrawn] = useState(FIRST_ROWS);
 
-  const featuredDefault = continuing[0] ?? latest.data?.find((group) => group.items.length)?.items[0];
+  const continuing = resume.data ?? [];
+  // Next up without what's already in Continue watching.
+  const upNext = useMemo(() => {
+    const started = new Set(continuing.map((item) => item.SeriesId ?? item.Id));
+    return (nextUp.data ?? []).filter((item) => !started.has(item.SeriesId ?? item.Id));
+  }, [continuing, nextUp.data]);
+
+  const featuredDefault = continuing[0] ?? upNext[0] ?? latest.data?.find((group) => group.items.length)?.items[0];
   const [featured, setFeatured] = useState<BaseItem | undefined>();
   const settle = useRef(0);
   const feature = (item: BaseItem) => {
@@ -59,33 +63,68 @@ export function Home() {
   usePageFocus(ready);
 
   if (!ready) return <Spinner />;
+  const card = (item: BaseItem) => <PosterCard key={item.Id} item={item} onSelect={() => open(item)} onFocus={() => feature(item)} />;
+  const discovery = (more.data ?? []).filter((row) => row.key !== "top");
+  const rows = [
+    continuing.length ? (
+      <Row key="resume" title="Continue watching" top>
+        {continuing.map((item, index) => (
+          <WideCard key={item.Id} item={item} autoFocus={index === 0} onSelect={() => open(item, "play")} onFocus={() => feature(item)} />
+        ))}
+      </Row>
+    ) : null,
+    upNext.length ? (
+      <Row key="next" title="Next up" top={!continuing.length}>
+        {upNext.map((item) => (
+          <WideCard key={item.Id} item={item} onSelect={() => open(item, "play")} onFocus={() => feature(item)} />
+        ))}
+      </Row>
+    ) : null,
+    top.data && top.data.items.length >= 5 ? (
+      <Row key="top" title={top.data.title}>
+        {top.data.items.map((item, rank) => (
+          <div key={item.Id} className="rank">
+            <span className="rank-number">{rank + 1}</span>
+            {card(item)}
+          </div>
+        ))}
+      </Row>
+    ) : null,
+    live.data?.length ? (
+      <Row key="live" title="On now">
+        {live.data.map((channel) => (
+          <ChannelCard key={channel.Id} item={channel} onSelect={() => open(channel)} onFocus={() => feature(channel.CurrentProgram ?? channel)} />
+        ))}
+      </Row>
+    ) : null,
+    ...(latest.data ?? []).map(({ view, items }) =>
+      items.length ? (
+        <Row key={view.Id} title={`Recently added ${view.CollectionType === "tvshows" ? "shows" : view.CollectionType === "movies" ? "movies" : view.Name}`}>
+          {items.map(card)}
+        </Row>
+      ) : null,
+    ),
+    ...discovery.map((row) => (
+      <Row key={row.key} title={row.title}>
+        {row.items.map(card)}
+      </Row>
+    )),
+  ].filter(Boolean);
+
   return (
     <div className="home">
       <Hero item={shown} />
-      <div className="home-rows" data-scroll>
-        {continuing.length ? (
-          <Row title="Continue watching" top>
-            {continuing.map((item, index) => (
-              <WideCard key={item.Id} item={item} autoFocus={index === 0} onSelect={() => open(item, "play")} onFocus={() => feature(item)} />
-            ))}
-          </Row>
-        ) : null}
-        {live.data?.length ? (
-          <Row title="On now">
-            {live.data.map((channel) => (
-              <ChannelCard key={channel.Id} item={channel} onSelect={() => open(channel)} onFocus={() => feature(channel.CurrentProgram ?? channel)} />
-            ))}
-          </Row>
-        ) : null}
-        {(latest.data ?? []).map(({ view, items }) =>
-          items.length ? (
-            <Row key={view.Id} title={`Latest ${view.Name}`}>
-              {items.map((item) => (
-                <PosterCard key={item.Id} item={item} onSelect={() => open(item)} onFocus={() => feature(item)} />
-              ))}
-            </Row>
-          ) : null,
-        )}
+      <div
+        className="home-rows"
+        data-scroll
+        onFocus={(event) => {
+          // Two rows from the end of what's drawn, draw more.
+          const sections = [...event.currentTarget.querySelectorAll(":scope > .row")];
+          const at = sections.findIndex((section) => section.contains(event.target as Node));
+          if (at >= drawn - 2 && drawn < rows.length) setDrawn((count) => count + MORE_ROWS);
+        }}
+      >
+        {rows.slice(0, drawn)}
       </div>
     </div>
   );
