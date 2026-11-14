@@ -543,6 +543,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
             artUrl: media.artUrl,
             trailer: playback.trailer,
             subtitles: media.subtitles,
+            height: playback.height,
+            live: playback.item.Type === "TvChannel",
           };
           requestRef.current = request;
           await playerPlay(request);

@@ -5,11 +5,6 @@
  */
 export const tv = import.meta.env.MODE === "tv";
 
-/** Pages fill in after they appear, so try a few times. */
-function focusSoon(focusFirst: () => void) {
-  for (const delay of [150, 600, 1500, 3000]) window.setTimeout(focusFirst, delay);
-}
-
 type Tizen = {
   tvinputdevice?: {
     registerKey(name: string): void;
@@ -73,17 +68,11 @@ function polyfill() {
   }
 }
 
-/** Takes couch mode's `focusFirst` rather than importing it: couch mode reads
- * `tv` as it loads, so the two modules can't import each other. */
-export function installTv(focusFirst: () => void) {
+/** Polyfills, the TV attribute and remote keys. Focus is handled by tv/nav.ts, on key presses only. */
+export function installTv() {
   if (!tv) return;
   polyfill();
   document.documentElement.toggleAttribute("data-tv", true);
-  window.addEventListener("hashchange", () => focusSoon(focusFirst));
-  focusSoon(focusFirst);
-  // Slow pages, controls removed while focused, and menus that just opened all
-  // leave the remote with nothing to move from.
-  window.setInterval(focusFirst, 700);
   registerMediaKeys();
   window.addEventListener(
     "keydown",

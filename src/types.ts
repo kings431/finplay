@@ -120,6 +120,8 @@ export type BaseItem = {
   IsSeries?: boolean;
   IsNews?: boolean;
   IsSports?: boolean;
+  IsLive?: boolean;
+  SeriesPrimaryImageTag?: string;
   IsKids?: boolean;
   EpisodeTitle?: string;
   /** Media source id, then thumbnail width, to the tile sheet layout. */

@@ -5,6 +5,7 @@
  */
 import type { PlayerEvent } from "./types";
 import type { PlayRequest } from "./player";
+import { avplay, avplayObject, tvEngine, type AVPlay } from "./avplay";
 
 type Segment = { type: string; start: number; end: number };
 type Cue = { from: number; to: number; text: string };
@@ -25,21 +26,54 @@ let pendingStart: number | null = null;
 let cues: Cue[] = [];
 let shownCue = "";
 let subtitleLoad: AbortController | null = null;
+/** Which player has the current stream: the browser's <video>, or the TV's native AVPlay. */
+let engine: "video" | "avplay" = "video";
+/** AVPlay's clock, kept from its callbacks so reading it never calls into the player. */
+let av = { time: 0, duration: 0, paused: false, started: false };
+/** Bumped by every play and stop, so a slow open that finishes late is ignored. */
+let generation = 0;
+/** Time updates reach React at most this often; each one re-renders the controls. */
+const TICK_MS = 500;
+let lastTick = 0;
+
+function currentTime() {
+  return engine === "avplay" ? av.time : (video?.currentTime ?? 0);
+}
+
+function currentDuration() {
+  if (engine === "avplay") return av.duration;
+  return video && Number.isFinite(video.duration) ? video.duration : 0;
+}
+
+function isPaused() {
+  return engine === "avplay" ? av.paused : (video?.paused ?? true);
+}
+
+/** A time update: skips and captions follow every one, React only every TICK_MS. */
+function tick() {
+  if (pendingStart !== null && Math.abs(currentTime() - pendingStart) < 3) pendingStart = null;
+  autoSkip();
+  showCue();
+  const at = performance.now();
+  if (at - lastTick < TICK_MS) return;
+  lastTick = at;
+  emit("status");
+}
 
 function emit(kind: PlayerEvent["kind"], reason = "", detail = "") {
   const element = video;
   if (!element) return;
   const event: PlayerEvent = {
     kind,
-    time: pendingStart ?? (element.currentTime || 0),
-    duration: Number.isFinite(element.duration) ? element.duration : 0,
-    paused: element.paused,
+    time: pendingStart ?? (currentTime() || 0),
+    duration: currentDuration(),
+    paused: isPaused(),
     ended,
     reason,
     detail,
     embedded: true,
-    volume: Math.round(element.volume * 100),
-    muted: element.muted,
+    volume: engine === "avplay" ? 100 : Math.round(element.volume * 100),
+    muted: engine === "avplay" ? false : element.muted,
     rate: element.playbackRate,
   };
   for (const handler of playerHandlers) handler(event);
@@ -60,27 +94,23 @@ function element() {
   host.appendChild(overlay);
   document.body.appendChild(host);
   for (const name of ["play", "pause", "ratechange", "volumechange", "loadedmetadata"]) {
-    created.addEventListener(name, () => emit("status"));
+    created.addEventListener(name, () => {
+      if (engine === "video") emit("status");
+    });
   }
   created.addEventListener("seeked", () => {
+    if (engine !== "video") return;
     showCue();
     emit("status");
   });
   created.addEventListener("timeupdate", () => {
-    if (pendingStart !== null && Math.abs(created.currentTime - pendingStart) < 3) pendingStart = null;
-    autoSkip();
-    showCue();
-    emit("status");
+    if (engine === "video") tick();
   });
   created.addEventListener("ended", () => {
-    if (!request || ended) return;
-    ended = true;
-    emit("status");
-    if (request.nextTitle) for (const handler of nextHandlers) handler();
-    else emit("closed");
+    if (engine === "video") finished();
   });
   created.addEventListener("error", () => {
-    if (!request) return;
+    if (!request || engine !== "video") return;
     const code = created.error?.code;
     const detail = code === 4 ? "this TV can't decode the format" : code === 2 ? "network error" : created.error?.message ?? "";
     emit("status", "error", detail);
@@ -88,6 +118,18 @@ function element() {
   video = created;
   captions = overlay;
   return created;
+}
+
+function finished() {
+  if (!request || ended) return;
+  ended = true;
+  emit("status");
+  if (request.nextTitle) for (const handler of nextHandlers) handler();
+  else {
+    emit("closed");
+    // Nothing follows: give the decoder back and uncover the app.
+    webStop();
+  }
 }
 
 function parseSegments(value: string): Segment[] {
@@ -121,10 +163,10 @@ export function webSetNext(title: string) {
 
 function autoSkip() {
   if (!request?.autoSkip || !video) return;
-  const segment = webSegment(video.currentTime);
+  const segment = webSegment(currentTime());
   if (!segment || segment.type === "Outro" || skipped.has(`${segment.start}`)) return;
   skipped.add(`${segment.start}`);
-  video.currentTime = segment.end;
+  seekTo(segment.end);
 }
 
 function seconds(stamp: string) {
@@ -159,7 +201,7 @@ function parseVtt(text: string): Cue[] {
  * and this follows the subtitle size and colour settings everywhere. */
 function showCue() {
   if (!captions || !video) return;
-  const now = video.currentTime;
+  const now = currentTime();
   let text = "";
   for (const cue of cues) {
     if (cue.from > now) break;
@@ -194,6 +236,17 @@ export async function webSubtitle(file: { url: string } | null) {
 /** Switches audio inside the current stream when it carries every track, as
  * direct-played files can. `ordinal` counts the file's audio tracks from zero. */
 export function webAudioTrack(ordinal: number, count: number) {
+  if (engine === "avplay") {
+    const player = avplay();
+    try {
+      const tracks = (player?.getTotalTrackInfo() ?? []).filter((track) => track.type === "AUDIO");
+      if (!player || tracks.length !== count || count < 2) return false;
+      player.setSelectTrack("AUDIO", tracks[ordinal].index);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   if (hls && hls.audioTracks.length === count && count > 1) {
     hls.audioTrack = ordinal;
     return true;
@@ -204,13 +257,31 @@ export function webAudioTrack(ordinal: number, count: number) {
   return true;
 }
 
+function seekTo(seconds: number) {
+  if (engine === "avplay") {
+    const player = avplay();
+    av.time = Math.max(0, seconds);
+    try {
+      player?.seekTo(Math.round(av.time * 1000), () => emit("status"), () => {});
+    } catch {
+      // Seeking a live stream or before it is ready is refused; nothing moves.
+    }
+    return;
+  }
+  if (video) video.currentTime = seconds;
+}
+
+/** Sets up what both players share, then hands the stream to AVPlay on a TV
+ * (falling back to <video> if it refuses), or to <video> elsewhere. */
 export async function webPlay(next: PlayRequest) {
   if (next.downloadId) throw new Error("Downloads play in the Finplay desktop app.");
   const target = element();
   webStop();
+  const mine = ++generation;
   request = next;
   ended = false;
   skipped = new Set();
+  lastTick = 0;
   segments = parseSegments(next.segments);
   target.playbackRate = next.playbackSpeed || 1;
   document.documentElement.style.setProperty("--sub-scale", String(next.subtitleScale || 1));
@@ -221,6 +292,30 @@ export async function webPlay(next: PlayRequest) {
   void webSubtitle(chosen ?? null).catch(() => {});
   const start = next.startSeconds;
   pendingStart = start > 0 ? start : null;
+  document.documentElement.toggleAttribute("data-web-video", true);
+  const player = avplay();
+  if (player && tvEngine() === "native") {
+    try {
+      await playNative(player, next, mine);
+      return;
+    } catch (err) {
+      if (mine !== generation) return;
+      closeNative(player);
+      reportFallback(err);
+    }
+  }
+  await playVideo(target, next, start);
+}
+
+/** Why AVPlay gave up, kept for the next crash report and the console. */
+function reportFallback(err: unknown) {
+  const reason = err instanceof Error ? err.message : String(err);
+  console.warn(`Native player failed (${reason}); using the browser player.`);
+}
+
+async function playVideo(target: HTMLVideoElement, next: PlayRequest, start: number) {
+  engine = "video";
+  document.documentElement.removeAttribute("data-avplay");
   target.addEventListener(
     "loadedmetadata",
     () => {
@@ -244,13 +339,120 @@ export async function webPlay(next: PlayRequest) {
   } else {
     target.src = next.url;
   }
-  document.documentElement.toggleAttribute("data-web-video", true);
   await target.play().catch(() => {
     // Autoplay can be refused before the first remote press; the play button still works.
   });
 }
 
+/** Live tuners can take a while to hand over a stream. */
+const PREPARE_TIMEOUT_MS = 45_000;
+
+function playNative(player: AVPlay, next: PlayRequest, mine: number) {
+  engine = "avplay";
+  av = { time: next.startSeconds > 0 ? next.startSeconds : 0, duration: 0, paused: false, started: false };
+  avplayObject();
+  document.documentElement.toggleAttribute("data-avplay", true);
+  player.open(next.url);
+  player.setDisplayRect(0, 0, 1920, 1080);
+  player.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
+  if ((next.height ?? 0) > 1200) {
+    try {
+      player.setStreamingProperty("SET_MODE_4K", "TRUE");
+    } catch {
+      // Not a 4K panel; it plays scaled down.
+    }
+  }
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const fail = (reason: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      reject(new Error(reason));
+    };
+    const timeout = window.setTimeout(() => fail("timed out opening the stream"), PREPARE_TIMEOUT_MS);
+    player.setListener({
+      oncurrentplaytime: (ms) => {
+        if (mine !== generation) return;
+        av.time = ms / 1000;
+        if (!av.started && ms > 0) av.started = true;
+        tick();
+      },
+      onbufferingcomplete: () => {
+        if (mine === generation) emit("status");
+      },
+      onstreamcompleted: () => {
+        if (mine === generation) finished();
+      },
+      onerror: (type) => {
+        if (mine !== generation) return;
+        // Before anything played, let the browser player try instead.
+        if (!settled) return fail(type);
+        if (!av.started && !ended) {
+          closeNative(player);
+          reportFallback(type);
+          const target = element();
+          void playVideo(target, next, next.startSeconds);
+          return;
+        }
+        emit("status", "error", nativeError(type));
+      },
+    });
+    player.prepareAsync(
+      () => {
+        if (mine !== generation || settled) return;
+        settled = true;
+        window.clearTimeout(timeout);
+        const length = player.getDuration();
+        // Live streams report nothing, or a day or more.
+        av.duration = length > 0 && length < 86_400_000 ? length / 1000 : 0;
+        const begin = () => {
+          if (mine !== generation) return;
+          player.play();
+          av.paused = false;
+          emit("status");
+          resolve();
+        };
+        if (next.startSeconds > 0 && av.duration > 0) {
+          try {
+            player.seekTo(Math.round(next.startSeconds * 1000), begin, begin);
+          } catch {
+            begin();
+          }
+        } else begin();
+      },
+      (error) => fail(error instanceof Error ? error.message : String((error as { name?: string })?.name ?? error)),
+    );
+  });
+}
+
+function nativeError(type: string) {
+  if (/CONNECTION|NETWORK|TIMEOUT/i.test(type)) return "network error";
+  if (/NOT_SUPPORTED|UNSUPPORTED|INVALID/i.test(type)) return "this TV can't decode the format";
+  return type.replace(/^PLAYER_ERROR_/, "").replace(/_/g, " ").toLowerCase();
+}
+
+function closeNative(player: AVPlay | null) {
+  if (!player) return;
+  try {
+    const state = player.getState();
+    if (state !== "NONE" && state !== "IDLE") player.stop();
+  } catch {
+    // Already stopped.
+  }
+  try {
+    player.close();
+  } catch {
+    // Never opened.
+  }
+}
+
 export function webStop() {
+  generation++;
+  if (engine === "avplay") closeNative(avplay());
+  engine = "video";
+  av = { time: 0, duration: 0, paused: false, started: false };
+  document.documentElement.removeAttribute("data-avplay");
   hls?.destroy();
   hls = null;
   request = null;
@@ -267,22 +469,41 @@ export function webStop() {
   video.load();
 }
 
+function setPaused(pause: boolean) {
+  if (engine === "avplay") {
+    const player = avplay();
+    try {
+      if (pause) player?.pause();
+      else player?.play();
+      av.paused = pause;
+    } catch {
+      // Not ready yet.
+    }
+    emit("status");
+    return Promise.resolve();
+  }
+  if (!video) return Promise.resolve();
+  if (pause) {
+    video.pause();
+    return Promise.resolve();
+  }
+  return video.play().catch(() => {});
+}
+
 /** The subset of mpv commands the app sends. */
 export async function webRequest(command: unknown[]): Promise<unknown> {
   const target = video;
   if (!target) return null;
   const [name, a, b] = command;
   if (name === "cycle" && a === "pause") {
-    if (target.paused) await target.play().catch(() => {});
-    else target.pause();
+    await setPaused(!isPaused());
   } else if (name === "seek" && typeof a === "number") {
     pendingStart = null;
-    const duration = Number.isFinite(target.duration) ? target.duration : Infinity;
-    const to = b === "absolute" ? a : target.currentTime + a;
-    target.currentTime = Math.max(0, Math.min(duration - 0.5, to));
+    const duration = currentDuration() || Infinity;
+    const to = b === "absolute" ? a : currentTime() + a;
+    seekTo(Math.max(0, Math.min(duration - 0.5, to)));
   } else if (name === "set_property" && a === "pause") {
-    if (b) target.pause();
-    else await target.play().catch(() => {});
+    await setPaused(Boolean(b));
   } else if (name === "set_property" && a === "volume" && typeof b === "number") {
     target.volume = Math.max(0, Math.min(1, b / 100));
   } else if (name === "get_property" && a === "volume") {
@@ -295,10 +516,32 @@ export async function webRequest(command: unknown[]): Promise<unknown> {
     return target.muted;
   } else if (name === "set_property" && a === "speed" && typeof b === "number") {
     target.playbackRate = b;
+    if (engine === "avplay") {
+      try {
+        avplay()?.setSpeed(b);
+      } catch {
+        // Live streams and some formats only play at normal speed.
+      }
+    }
   } else if (name === "get_property" && a === "speed") {
     return target.playbackRate;
   }
   return null;
+}
+
+// A TV app sent to the background has to give the decoder back, and take it again on return.
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (engine !== "avplay") return;
+    const player = avplay();
+    try {
+      if (document.hidden) player?.suspend();
+      else player?.restore();
+    } catch {
+      // Older firmware: pause instead.
+      if (document.hidden) void setPaused(true);
+    }
+  });
 }
 
 export function webListenPlayer(handler: (event: PlayerEvent) => void) {

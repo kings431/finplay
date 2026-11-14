@@ -227,6 +227,15 @@ function mediaSource(item) {
 // ---- routes -----------------------------------------------------------------------------
 const quick = { started: 0 };
 const server = http.createServer(async (req, res) => {
+  // Browser clients (the TV app's dev build) call from another origin, as with a real server.
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Headers", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+  if (req.method === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
   const url = new URL(req.url, `http://${req.headers.host}`);
   const path = decodeURIComponent(url.pathname);
   const p = url.searchParams;
@@ -257,7 +266,8 @@ const server = http.createServer(async (req, res) => {
     if (path === "/Shows/Upcoming") return send(res, 200, list([]));
     if (/^\/Users\/[^/]+\/Items\/Latest$/.test(path)) { const t = p.get("IncludeItemTypes"); return send(res, 200, (t === "Series" ? shows : movies).slice(0, 18)); }
     if ((m = path.match(/^\/Users\/[^/]+\/Items\/([^/]+)$/)) && m[1] !== "Latest" && m[1] !== "Resume") {
-      const found = byId.get(m[1]) || views.find((x) => x.Id === m[1]);
+      const channel = CHANNELS.find((x) => x.Id === m[1]);
+      const found = byId.get(m[1]) || views.find((x) => x.Id === m[1]) || (channel && channelItem(channel));
       if (!found) return send(res, 404, "not found");
       return send(res, 200, { ...found, MediaSources: found.MediaType === "Video" ? [mediaSource(found)] : undefined });
     }

@@ -33,6 +33,10 @@ export type PlayRequest = {
   /** Subtitle files: the chosen one for the browser player, and for mpv the
    * external files the stream lacks (it reads the ones inside the stream itself). */
   subtitles?: { url: string; label: string; lang?: string; selected: boolean }[];
+  /** The video's height, so a TV's native player can switch to 4K mode. */
+  height?: number;
+  /** A live TV channel: no seeking, and no resume position. */
+  live?: boolean;
 };
 
 export async function listenNext(handler: () => void) {

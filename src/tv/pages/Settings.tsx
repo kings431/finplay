@@ -1,0 +1,113 @@
+import { useState } from "react";
+import { useSession } from "../../session";
+import { loadSettings, QUALITY_RATES, saveSettings } from "../../settings";
+import { VERSION } from "../../jellyfin";
+import { avplay, setTvEngine, tvEngine } from "../../avplay";
+import { setCrashReporting } from "../../crash";
+import type { Settings as Prefs } from "../../types";
+import { usePageFocus } from "../ui";
+
+type Option<T> = { value: T; label: string };
+
+function Choice<T>({ label, hint, value, options, onPick }: { label: string; hint?: string; value: T; options: Option<T>[]; onPick: (value: T) => void }) {
+  return (
+    <div className="setting" data-row>
+      <div className="setting-text">
+        <strong>{label}</strong>
+        {hint ? <span>{hint}</span> : null}
+      </div>
+      <div className="chips">
+        {options.map((option) => (
+          <button key={String(option.value)} className={`chip${option.value === value ? " on" : ""}`} onClick={() => onPick(option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const ON_OFF: Option<boolean>[] = [
+  { value: true, label: "On" },
+  { value: false, label: "Off" },
+];
+
+export function Settings() {
+  const { username, server, logout, addAccount, accounts } = useSession();
+  const [prefs, setPrefs] = useState(loadSettings);
+  const [engine, setEngine] = useState(tvEngine);
+  usePageFocus(true);
+
+  const change = <K extends keyof Prefs>(key: K, value: Prefs[K]) => {
+    const next = { ...prefs, [key]: value };
+    setPrefs(next);
+    saveSettings(next);
+    if (key === "crashReports") setCrashReporting(value as boolean);
+  };
+
+  return (
+    <div className="page settings">
+      <header className="page-head">
+        <h1>Settings</h1>
+      </header>
+      <section className="setting-group">
+        <h2>Account</h2>
+        <div className="setting" data-row>
+          <div className="setting-text">
+            <strong>{username}</strong>
+            <span>{server.replace(/^https?:\/\//, "")}</span>
+          </div>
+          <div className="chips">
+            <button className="chip" data-autofocus onClick={addAccount}>
+              {accounts.length > 1 ? "Switch profile" : "Add profile"}
+            </button>
+            <button className="chip" onClick={logout}>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </section>
+      <section className="setting-group">
+        <h2>Playback</h2>
+        <Choice
+          label="Video player"
+          hint={avplay() ? "Samsung's player handles live TV, 4K, HEVC and surround best. Switch only if a stream won't play." : "Samsung's player isn't available here."}
+          value={engine}
+          options={[
+            { value: "native" as const, label: "Samsung (recommended)" },
+            { value: "browser" as const, label: "Browser" },
+          ]}
+          onPick={(value) => {
+            setTvEngine(value);
+            setEngine(value);
+          }}
+        />
+        <Choice
+          label="Streaming quality"
+          hint="Original plays files as they are. Lower it if your Wi-Fi can't keep up."
+          value={prefs.maxBitrate}
+          options={QUALITY_RATES.map((rate) => ({ value: rate.value, label: rate.label }))}
+          onPick={(value) => change("maxBitrate", value)}
+        />
+        <Choice label="Subtitles" value={prefs.subtitlesEnabled} options={ON_OFF} onPick={(value) => change("subtitlesEnabled", value)} />
+        <Choice
+          label="Subtitle size"
+          value={prefs.subtitleScale}
+          options={[
+            { value: 0.8, label: "Small" },
+            { value: 1, label: "Medium" },
+            { value: 1.3, label: "Large" },
+          ]}
+          onPick={(value) => change("subtitleScale", value)}
+        />
+        <Choice label="Skip intros automatically" value={prefs.autoSkipIntro} options={ON_OFF} onPick={(value) => change("autoSkipIntro", value)} />
+        <Choice label="Play the next episode" value={prefs.autoplayNext} options={ON_OFF} onPick={(value) => change("autoplayNext", value)} />
+      </section>
+      <section className="setting-group">
+        <h2>About</h2>
+        <Choice label="Send crash reports" hint="Helps fix what goes wrong on TVs. No account details are sent." value={prefs.crashReports} options={ON_OFF} onPick={(value) => change("crashReports", value)} />
+        <p className="muted">Finplay for Samsung TV {VERSION}</p>
+      </section>
+    </div>
+  );
+}

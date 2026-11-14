@@ -11,7 +11,11 @@ function classicScript(): Plugin {
     transformIndexHtml: {
       order: "post",
       handler: (html) =>
-        html.replace(/<script type="module" crossorigin/g, "<script defer").replace(/<link rel="stylesheet" crossorigin/g, '<link rel="stylesheet"'),
+        html
+          .replace(/<script type="module" crossorigin/g, "<script defer")
+          .replace(/<link rel="stylesheet" crossorigin/g, '<link rel="stylesheet"')
+          // Samsung's native player (src/avplay.ts), served by the TV itself.
+          .replace("</head>", '    <script src="$WEBAPIS/webapis/webapis.js"></script>\n  </head>'),
     },
   };
 }
