@@ -6,6 +6,8 @@ import { avplay, setTvEngine, tvEngine } from "../../avplay";
 import { setCrashReporting } from "../../crash";
 import type { Settings as Prefs } from "../../types";
 import { usePageFocus } from "../ui";
+import { useNavigate } from "react-router-dom";
+import { diagEntries } from "../diag";
 
 type Option<T> = { value: T; label: string };
 
@@ -36,6 +38,7 @@ export function Settings() {
   const { username, server, logout, addAccount, accounts } = useSession();
   const [prefs, setPrefs] = useState(loadSettings);
   const [engine, setEngine] = useState(tvEngine);
+  const navigate = useNavigate();
   usePageFocus(true);
 
   const change = <K extends keyof Prefs>(key: K, value: Prefs[K]) => {
@@ -106,8 +109,41 @@ export function Settings() {
       <section className="setting-group">
         <h2>About</h2>
         <Choice label="Send crash reports" hint="Helps fix what goes wrong on TVs. No account details are sent." value={prefs.crashReports} options={ON_OFF} onPick={(value) => change("crashReports", value)} />
+        <div className="setting" data-row>
+          <div className="setting-text">
+            <strong>Diagnostics</strong>
+            <span>What the player and images did recently.</span>
+          </div>
+          <div className="chips">
+            <button className="chip" onClick={() => navigate("/diagnostics")}>
+              Open
+            </button>
+          </div>
+        </div>
         <p className="muted">Finplay for Samsung TV {VERSION}</p>
       </section>
+    </div>
+  );
+}
+
+/** The recent diagnostics, newest first, scrolled with the remote. */
+export function Diagnostics() {
+  const [entries] = useState(() => diagEntries().reverse());
+  usePageFocus(true);
+  return (
+    <div className="page diagnostics">
+      <header className="page-head">
+        <h1>Diagnostics</h1>
+      </header>
+      <div className="diag-list">
+        {entries.map((entry, index) => (
+          <button key={index} className="diag-row" data-autofocus={index === 0 || undefined}>
+            <span>{entry.at}</span>
+            <strong>{entry.kind}</strong>
+            <code>{entry.detail}</code>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

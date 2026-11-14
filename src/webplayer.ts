@@ -5,7 +5,8 @@
  */
 import type { PlayerEvent } from "./types";
 import type { PlayRequest } from "./player";
-import { avplay, avplayObject, tvEngine, type AVPlay } from "./avplay";
+import { avplay, avplayObject, tvEngine, trackLanguage, type AVPlay } from "./avplay";
+import { diag } from "./tv/diag";
 
 type Segment = { type: string; start: number; end: number };
 type Cue = { from: number; to: number; text: string };
@@ -109,9 +110,15 @@ function element() {
   created.addEventListener("ended", () => {
     if (engine === "video") finished();
   });
+  for (const name of ["waiting", "stalled", "playing", "emptied", "loadedmetadata"]) {
+    created.addEventListener(name, () => {
+      if (engine === "video" && request) diag(`video-${name}`, `t=${created.currentTime.toFixed(1)} buffered=${created.buffered.length ? created.buffered.end(created.buffered.length - 1).toFixed(1) : 0}`);
+    });
+  }
   created.addEventListener("error", () => {
     if (!request || engine !== "video") return;
     const code = created.error?.code;
+    diag("video-error", `code=${code} ${created.error?.message ?? ""}`);
     const detail = code === 4 ? "this TV can't decode the format" : code === 2 ? "network error" : created.error?.message ?? "";
     emit("status", "error", detail);
   });
@@ -294,6 +301,7 @@ export async function webPlay(next: PlayRequest) {
   pendingStart = start > 0 ? start : null;
   document.documentElement.toggleAttribute("data-web-video", true);
   const player = avplay();
+  diag("play", { url: next.url, engine: player && tvEngine() === "native" ? "avplay" : "video", live: next.live, height: next.height, badge: next.badge, start: next.startSeconds });
   if (player && tvEngine() === "native") {
     try {
       await playNative(player, next, mine);
@@ -311,6 +319,7 @@ export async function webPlay(next: PlayRequest) {
 function reportFallback(err: unknown) {
   const reason = err instanceof Error ? err.message : String(err);
   console.warn(`Native player failed (${reason}); using the browser player.`);
+  diag("avplay-fallback", reason);
 }
 
 async function playVideo(target: HTMLVideoElement, next: PlayRequest, start: number) {
@@ -374,18 +383,31 @@ function playNative(player: AVPlay, next: PlayRequest, mine: number) {
     player.setListener({
       oncurrentplaytime: (ms) => {
         if (mine !== generation) return;
+        // A heartbeat every 10 seconds, and any jump backwards (a stream restarting).
+        if (ms < av.time * 1000 - 2000 || Math.floor(ms / 10_000) !== Math.floor(av.time / 10)) diag("avplay-time", `${(ms / 1000).toFixed(1)}s`);
         av.time = ms / 1000;
         if (!av.started && ms > 0) av.started = true;
         tick();
       },
+      onbufferingstart: () => {
+        if (mine === generation) diag("avplay-buffering", `start at ${av.time.toFixed(1)}s`);
+      },
       onbufferingcomplete: () => {
-        if (mine === generation) emit("status");
+        if (mine !== generation) return;
+        diag("avplay-buffering", `done at ${av.time.toFixed(1)}s`);
+        emit("status");
+      },
+      onevent: (type, data) => {
+        if (mine === generation) diag("avplay-event", `${type} ${data ?? ""}`);
       },
       onstreamcompleted: () => {
-        if (mine === generation) finished();
+        if (mine !== generation) return;
+        diag("avplay-completed", `at ${av.time.toFixed(1)}s`);
+        finished();
       },
       onerror: (type) => {
         if (mine !== generation) return;
+        diag("avplay-error", `${type} started=${av.started} at ${av.time.toFixed(1)}s`);
         // Before anything played, let the browser player try instead.
         if (!settled) return fail(type);
         if (!av.started && !ended) {
@@ -404,6 +426,11 @@ function playNative(player: AVPlay, next: PlayRequest, mine: number) {
         settled = true;
         window.clearTimeout(timeout);
         const length = player.getDuration();
+        try {
+          diag("avplay-ready", { duration: length, tracks: player.getTotalTrackInfo().map((track) => `${track.type}#${track.index} ${trackLanguage(track)} ${track.extra_info}`) });
+        } catch {
+          diag("avplay-ready", { duration: length });
+        }
         // Live streams report nothing, or a day or more.
         av.duration = length > 0 && length < 86_400_000 ? length / 1000 : 0;
         const begin = () => {

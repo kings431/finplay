@@ -339,3 +339,10 @@ img { display: block; }
 .menu-item.on { color: #fff; }
 .menu-item:focus { background: #fff; color: #000; }
 .menu-check { width: 1.5rem; }
+
+/* Settings → Diagnostics */
+.diag-list { display: flex; flex-direction: column; gap: 0.3rem; padding: 0 3.5rem 4rem; }
+.diag-row { display: grid; grid-template-columns: 9rem 12rem 1fr; gap: 1rem; padding: 0.5rem 1rem; border-radius: 0.6rem; font-size: 1rem; color: var(--muted); }
+.diag-row strong { color: var(--text); }
+.diag-row code { font: 0.95rem/1.35 ui-monospace, Menlo, monospace; word-break: break-all; }
+.diag-row:focus { background: var(--raised); color: var(--text); }

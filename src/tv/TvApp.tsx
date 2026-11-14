@@ -14,9 +14,10 @@ import { Library } from "./pages/Library";
 import { Detail } from "./pages/Detail";
 import { LiveTv } from "./pages/LiveTv";
 import { Search } from "./pages/Search";
-import { Settings } from "./pages/Settings";
+import { Diagnostics, Settings } from "./pages/Settings";
 import { Login } from "./pages/Login";
 import { Player } from "./pages/Player";
+import { diag } from "./diag";
 
 function Splash() {
   return (
@@ -155,6 +156,22 @@ function BackKey() {
   return note ? <div className="toast">{note}</div> : null;
 }
 
+/** What starts playing and every error, for Settings → Diagnostics. */
+function PlaybackLog() {
+  const { active, error, busy } = usePlayback();
+  const location = useLocation();
+  useEffect(() => {
+    if (!active) return diag("playback", "stopped");
+    diag("playback", { type: active.item.Type, name: active.item.Name, method: active.method, badge: active.badge, video: active.videoCodec, audio: active.audioCodec, height: active.height, live: Boolean(active.liveStreamId) });
+  }, [active]);
+  useEffect(() => {
+    if (error) diag("playback-error", error);
+  }, [error]);
+  useEffect(() => diag("busy", String(busy)), [busy]);
+  useEffect(() => diag("route", location.pathname), [location.pathname]);
+  return null;
+}
+
 /** Playback errors from anywhere, including streams started from another device. */
 function PlaybackError() {
   const { error, clearError } = usePlayback();
@@ -184,6 +201,7 @@ export function TvApp() {
                       <Route path="/livetv" element={<LiveTv />} />
                       <Route path="/search" element={<Search />} />
                       <Route path="/settings" element={<Settings />} />
+                      <Route path="/diagnostics" element={<Diagnostics />} />
                       <Route path="/playing/:id" element={<Player />} />
                     </Route>
                   </Route>
@@ -191,6 +209,7 @@ export function TvApp() {
                 </Routes>
                 <BackKey />
                 <PlaybackError />
+                <PlaybackLog />
               </RemoteProvider>
             </SyncPlayProvider>
           </PlaybackProvider>
