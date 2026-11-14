@@ -96,5 +96,30 @@ export function installDiag() {
     },
     true,
   );
+  // The red button: "this is where it went wrong", with what the player was doing.
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (event.key !== "ColorF0Red") return;
+      const player = (window as unknown as { webapis?: { avplay?: { getState(): string; getCurrentTime(): number; getCurrentStreamInfo(): { type: string; index: number; extra_info: string }[] } } }).webapis?.avplay;
+      let state = "";
+      try {
+        state = player ? `${player.getState()} at ${(player.getCurrentTime() / 1000).toFixed(1)}s, playing ${player.getCurrentStreamInfo().map((track) => `${track.type}#${track.index} ${track.extra_info}`).join(" | ")}` : "no native player";
+      } catch (err) {
+        state = `state unavailable: ${(err as Error).message}`;
+      }
+      const video = document.querySelector<HTMLVideoElement>(".web-player video");
+      diag("MARK", `${state}${video?.src ? ` · video t=${video.currentTime.toFixed(1)} paused=${video.paused}` : ""}`);
+    },
+    true,
+  );
+  // A card image after Home has drawn, to see whether it's on screen.
+  window.setTimeout(() => {
+    const image = document.querySelector<HTMLImageElement>(".card img");
+    if (!image) return diag("card-img", "none on screen");
+    const rect = image.getBoundingClientRect();
+    const style = getComputedStyle(image);
+    diag("card-img", { complete: image.complete, natural: `${image.naturalWidth}x${image.naturalHeight}`, box: `${Math.round(rect.width)}x${Math.round(rect.height)}@${Math.round(rect.left)},${Math.round(rect.top)}`, opacity: style.opacity, visibility: style.visibility, z: style.zIndex, position: style.position });
+  }, 6000);
   diag("start", { ua: navigator.userAgent, screen: `${screen.width}x${screen.height}`, viewport: `${innerWidth}x${innerHeight}`, dpr: devicePixelRatio, webapis: Boolean((window as unknown as { webapis?: unknown }).webapis) });
 }

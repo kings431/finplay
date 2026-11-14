@@ -26,6 +26,8 @@ const KEYS: Record<number, string> = {
   428: "ChannelDown",
   10232: "MediaTrackPrevious",
   10233: "MediaTrackNext",
+  // Red: marks a moment in the diagnostics log.
+  403: "ColorF0Red",
   // The on-screen keyboard's Done and Cancel.
   65376: "Accept",
   65385: "Cancel",
@@ -93,7 +95,7 @@ export function installTv() {
 function registerMediaKeys() {
   const device = tizen()?.tvinputdevice;
   if (!device) return;
-  let names = Object.values(KEYS).filter((name) => name.startsWith("Media") || name.startsWith("Channel"));
+  let names = Object.values(KEYS).filter((name) => name.startsWith("Media") || name.startsWith("Channel") || name.startsWith("Color"));
   try {
     const supported = new Set((device.getSupportedKeys?.() ?? []).map((key) => key.name));
     if (supported.size) names = names.filter((name) => supported.has(name));

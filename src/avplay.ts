@@ -37,6 +37,7 @@ export type AVPlay = {
   setStreamingProperty(name: string, value: string): void;
   setSpeed(speed: number): void;
   getTotalTrackInfo(): AVPlayTrack[];
+  getCurrentStreamInfo(): AVPlayTrack[];
   setSelectTrack(type: string, index: number): void;
   suspend(): void;
   restore(url?: string, resumeMs?: number, prepare?: boolean): void;
