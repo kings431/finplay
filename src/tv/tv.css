@@ -91,8 +91,13 @@ img { display: block; }
   margin: -0.9rem 0 -1rem;
 }
 
-.card { flex: none; display: flex; flex-direction: column; gap: 0.3rem; color: var(--muted); }
+.card { flex: none; display: block; color: var(--muted); }
+/* Chromium 85 doesn't stretch a button's children to its width, so every part
+   of a card states its width outright; without it the art is 0 wide. */
+.card > * { display: block; width: 100%; }
+.card-sub, .card-overview { margin-top: 0.3rem; }
 .card-art {
+  width: 100%;
   position: relative;
   overflow: hidden;
   border-radius: 0.9rem;
