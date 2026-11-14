@@ -28,7 +28,7 @@ import {
   type StreamChoice,
 } from "./media";
 import type { PlayRequest } from "./player";
-import { webAudioTrack, webSubtitle } from "./webplayer";
+import { LIVE_DROPPED, webAudioTrack, webSubtitle } from "./webplayer";
 import { tvLiveMode } from "./avplay";
 import { tv } from "./tv";
 import { openFailed, reportPlaybackFailure, serverError, type PlaybackAction } from "./crash";
@@ -141,6 +141,9 @@ function segmentsFor(segments: MediaSegment[], offsetSeconds: number) {
 
 /** Waits before each reopen of a Live TV channel that failed to start. */
 const LIVE_RETRY_DELAYS = [2000, 4000];
+/** A live channel that drops is retuned up to this many times in this long. */
+const LIVE_RECONNECTS = 6;
+const LIVE_RECONNECT_WINDOW_MS = 10 * 60_000;
 
 /** The stream failed while opening rather than after it had played. */
 function failedAtStart(event: PlayerEvent) {
@@ -248,6 +251,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
   const failedRef = useRef("");
   /** Times the current Live TV channel was reopened after failing to start. */
   const liveRetryRef = useRef({ itemId: "", attempts: 0 });
+  /** When a live channel that was playing dropped, to retune a few times without giving up. */
+  const reconnectRef = useRef<{ itemId: string; times: number[] }>({ itemId: "", times: [] });
   const playRef = useRef<(item: BaseItem, options?: PlayOptions) => Promise<void>>(async () => {});
   const [resumeAsk, setResumeAsk] = useState<ResumeAsk | null>(null);
   navigateRef.current = navigate;
@@ -396,6 +401,26 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
         const code = server.slice(0, 3);
         const unavailable = live && (Boolean(server) || openFailed(event));
         const retries = liveRetryRef.current.itemId === current.item.Id ? liveRetryRef.current.attempts : 0;
+        // A live channel that was playing and dropped (the provider closed it,
+        // the server stopped it): tune it again rather than leave the viewer at the guide.
+        if (live && event.detail === LIVE_DROPPED) {
+          const now = Date.now();
+          const recent = (reconnectRef.current.itemId === current.item.Id ? reconnectRef.current.times : []).filter((at) => now - at < LIVE_RECONNECT_WINDOW_MS);
+          if (recent.length < LIVE_RECONNECTS) {
+            reconnectRef.current = { itemId: current.item.Id, times: [...recent, now] };
+            stopSent.current = true;
+            void report(current, "stop", 0, false);
+            setError("The channel's signal dropped. Reconnecting…");
+            void playerStop()
+              .then(() => new Promise((resolve) => window.setTimeout(resolve, 1500)))
+              .then(async () => {
+                if (activeRef.current !== current) return;
+                await playRef.current(current.item, { fromStart: true, local: true, returnTo: current.returnTo });
+                if (activeRef.current === current) await finish(true);
+              });
+            return;
+          }
+        }
         if (unavailable && failedAtStart(event) && retries < LIVE_RETRY_DELAYS.length) {
           // Tuners and IPTV upstreams often fail the first open. Close the
           // server's live stream so the next PlaybackInfo tunes it again.

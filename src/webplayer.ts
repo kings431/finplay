@@ -120,15 +120,23 @@ function element() {
     const code = created.error?.code;
     diag("video-error", `code=${code} ${created.error?.message ?? ""}`);
     const detail = code === 4 ? "this TV can't decode the format" : code === 2 ? "network error" : created.error?.message ?? "";
-    emit("status", "error", detail);
+    emit("status", "error", request.live && created.currentTime > 5 ? LIVE_DROPPED : detail);
   });
   video = created;
   captions = overlay;
   return created;
 }
 
+/** The error detail for a live channel that stopped arriving after it played. */
+export const LIVE_DROPPED = "live stream dropped";
+
 function finished() {
   if (!request || ended) return;
+  // Live TV never ends on its own: the source went away, so ask for it again.
+  if (request.live) {
+    emit("status", "error", LIVE_DROPPED);
+    return;
+  }
   ended = true;
   emit("status");
   if (request.nextTitle) for (const handler of nextHandlers) handler();
@@ -417,7 +425,7 @@ function playNative(player: AVPlay, next: PlayRequest, mine: number) {
           void playVideo(target, next, next.startSeconds);
           return;
         }
-        emit("status", "error", nativeError(type));
+        emit("status", "error", request?.live ? LIVE_DROPPED : nativeError(type));
       },
     });
     player.prepareAsync(
