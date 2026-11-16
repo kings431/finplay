@@ -283,12 +283,46 @@ struct DetailView: View {
 
     private var episodeList: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(detail.seasons.first(where: { $0.id == detail.seasonId })?.name ?? "Episodes").font(.title3.weight(.bold)).padding(.horizontal, 16)
+            HStack {
+                Text(detail.seasons.first(where: { $0.id == detail.seasonId })?.name ?? "Episodes").font(.title3.weight(.bold))
+                Spacer()
+                seasonDownload
+            }
+            .padding(.horizontal, 16)
             ForEach(detail.episodes) { episode in
                 EpisodeRow(episode: episode, current: episode.id == item.id)
                     .padding(.horizontal, 16)
             }
         }
+    }
+
+    /// Downloads every episode of the season shown, a couple at a time.
+    private var seasonDownload: some View {
+        let downloads = DownloadManager.shared
+        let playable = detail.episodes.filter { $0.isPlayable }
+        let remaining = playable.filter { downloads.record(for: $0.id).map { $0.state == .failed } ?? true }
+        return Menu {
+            if remaining.isEmpty {
+                Text("Every episode is downloaded or on its way")
+            } else {
+                Section("Download \(remaining.count) episode\(remaining.count == 1 ? "" : "s")") {
+                    ForEach([(120, "Original quality"), (8, "High (8 Mbps)"), (4, "Medium (4 Mbps)"), (1, "Small (1 Mbps)")], id: \.0) { option in
+                        Button(option.1) {
+                            guard let client = model.client else { return }
+                            Task { @MainActor in
+                                let added = downloads.enqueue(remaining, client: client, maxBitrate: option.0 * 1_000_000, serverName: await client.serverName())
+                                model.say("Downloading \(added) episode\(added == 1 ? "" : "s")")
+                            }
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label(remaining.isEmpty && !playable.isEmpty ? "Downloaded" : "Download season", systemImage: remaining.isEmpty && !playable.isEmpty ? "checkmark.circle" : "arrow.down.circle")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(remaining.isEmpty ? Theme.muted : Theme.accent)
+        }
+        .disabled(playable.isEmpty)
     }
 
     private func cast(_ people: [Person]) -> some View {

@@ -13,7 +13,7 @@ struct DownloadButton: View {
                 switch record?.state {
                 case .done:
                     Button(role: .destructive) { downloads.remove(item.id) } label: { Label("Remove download", systemImage: "trash") }
-                case .downloading:
+                case .downloading, .queued:
                     Button(role: .destructive) { downloads.remove(item.id) } label: { Label("Cancel download", systemImage: "xmark") }
                 default:
                     ForEach([(120, "Original quality"), (8, "High (8 Mbps)"), (4, "Medium (4 Mbps)"), (1, "Small (1 Mbps)")], id: \.0) { option in
@@ -39,10 +39,9 @@ struct DownloadButton: View {
     private func begin(maxBitrate: Int) {
         guard let client = model.client else { return }
         Task { @MainActor in
-            do {
-                try await downloads.start(item, client: client, maxBitrate: maxBitrate, serverName: await client.serverName())
-                model.say("Downloading \(item.name)")
-            } catch { model.say(error.localizedDescription) }
+            // Through the queue, so a title waits its turn behind a season already downloading.
+            downloads.enqueue([item], client: client, maxBitrate: maxBitrate, serverName: await client.serverName())
+            model.say("Downloading \(item.name)")
         }
     }
 }
@@ -88,13 +87,15 @@ struct DownloadsView: View {
                 Text(record.item.isEpisode ? (record.item.seriesName ?? record.item.name) : record.item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
                 if record.item.isEpisode { Text([record.item.episodeCode, record.item.name].filter { !$0.isEmpty }.joined(separator: " · ")).font(.caption).foregroundStyle(Theme.muted).lineLimit(1) }
                 switch record.state {
+                case .queued:
+                    Text("Waiting to download…").font(.caption).foregroundStyle(Theme.muted)
                 case .downloading:
                     ProgressBar(value: record.progress).padding(.top, 2)
                     Text(record.progress > 0 ? "\(Int(record.progress * 100))% · \(size(record.bytes))" : "Preparing… \(size(record.bytes))").font(.caption2).foregroundStyle(Theme.muted)
                 case .done:
                     Text("\(Format.runtime(record.item.seconds)) · \(size(record.bytes))").font(.caption).foregroundStyle(Theme.muted)
                 case .failed:
-                    Text("Download failed. Swipe to remove and try again.").font(.caption).foregroundStyle(.red)
+                    Text("Download failed\(record.reason.map { ": \($0)" } ?? ""). Swipe to remove and try again.").font(.caption).foregroundStyle(.red)
                 }
             }
             Spacer(minLength: 0)

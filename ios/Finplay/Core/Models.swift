@@ -68,6 +68,8 @@ struct MediaSource: Codable, Hashable, Identifiable {
     var liveStreamId: String?
     var runTimeTicks: Int64?
     var bitrate: Int?
+    /// The file's size in bytes, when Jellyfin knows it.
+    var size: Int64?
     var mediaStreams: [MediaStream]?
     var defaultAudioStreamIndex: Int?
     var defaultSubtitleStreamIndex: Int?
