@@ -51,7 +51,8 @@ export function inTauri() {
 
 /** This computer's name, or "" outside the desktop app. */
 export async function deviceName() {
-  if (tv) return "Samsung TV";
+  // Shows in Jellyfin's dashboard and Play on lists, so the two TVs can be told apart.
+  if (tv) return "FinplayAndroid" in window ? "Fire TV" : "Samsung TV";
   if (!inTauri()) return "";
   const { invoke } = await import("@tauri-apps/api/core");
   return invoke<string>("device_name").catch(() => "");

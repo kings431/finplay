@@ -1,5 +1,5 @@
 /**
- * The Samsung TV build (`vite --mode tv`). The remote sends arrows and Enter as
+ * The TV build (`vite --mode tv`), for Samsung (Tizen) and Fire TV. The remote sends arrows and Enter as
  * usual; Back and the media keys arrive as Tizen key codes, translated here to
  * standard key names so the rest of the app only checks `event.key`.
  */
@@ -119,9 +119,19 @@ function registerMediaKeys() {
   }
 }
 
+/** The Fire TV app (firetv/): an Android WebView showing this same build. It sends
+ * the remote's Back and media keys as the key names above, and offers these. */
+type AndroidShell = { exit(): void; version(): string; checkForUpdate(): void };
+
+export function androidShell() {
+  return (window as unknown as { FinplayAndroid?: AndroidShell }).FinplayAndroid;
+}
+
 /** Back on the home screen leaves the app, as TV apps do. */
 export function exitApp() {
   try {
+    const android = androidShell();
+    if (android) return android.exit();
     tizen()?.application?.getCurrentApplication().exit();
   } catch {
     // Outside the TV there is nothing to exit.

@@ -8,7 +8,7 @@ import { installNav } from "./nav";
 import { installDiag } from "./diag";
 import "./tv.css";
 
-/** The Samsung TV app: its own lean screens on the shared session, playback and Play on. */
+/** The TV app (Samsung and Fire TV): its own lean screens on the shared session, playback and Play on. */
 export async function startTv() {
   installTv();
   installDiag();

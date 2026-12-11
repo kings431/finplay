@@ -22,3 +22,14 @@ ios/build/
 ios/*.xcodeproj
 ios/DerivedData/
 ios/Finplay/Info.plist
+
+# Fire TV: Gradle output, and the TV bundle and icons the build copies in
+firetv/.gradle/
+firetv/build/
+firetv/app/build/
+firetv/app/src/main/assets/www/
+firetv/app/src/main/res/mipmap-*/
+firetv/app/src/main/res/values/ic_launcher_background.xml
+firetv/local.properties
+*.jks
+*.keystore

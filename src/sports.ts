@@ -32,14 +32,16 @@ export function parseDay(key: string | null | undefined) {
 }
 
 /** The week of games starting at `date`. The desktop app asks through its backend (the API sends no CORS
- * headers); the TV app's package may call out freely. */
+ * headers); the TV app's package may call out freely, but served from the dev server (a browser, or the
+ * TV's dev loader) it goes through the dev server's proxy. */
 export async function nhlSchedule(date: string): Promise<NhlGame[]> {
   let text: string;
   if (inTauri()) {
     const { invoke } = await import("@tauri-apps/api/core");
     text = await invoke<string>("sports_schedule", { date });
   } else {
-    const response = await fetch(`https://api-web.nhle.com/v1/schedule/${date}`);
+    const base = import.meta.env.DEV ? "/nhle" : "https://api-web.nhle.com";
+    const response = await fetch(`${base}/v1/schedule/${date}`);
     if (!response.ok) throw new Error(`The schedule is unavailable (${response.status}).`);
     text = await response.text();
   }
@@ -74,6 +76,52 @@ const NETWORKS: Record<string, RegExp> = {
   CBC: /\bcbc\b(?! (news|kids))/,
   CITY: /\bcity ?tv\b|\bcity\b/,
 };
+
+/** Many IPTV guides never set IsSports or IsLive, so the programme's name decides too. */
+const SPORT_WORDS =
+  /\b(nhl|nba|wnba|nfl|cfl|mlb|mls|ncaa|ufc|wwe|pga|lpga|atp|wta|fifa|uefa|epl|premier league|champions league|hockey|basketball|football|soccer|baseball|tennis|golf|curling|rugby|cricket|boxing|mma|nascar|indycar|formula 1|f1|grand prix|skating|skiing|olympics?|world cup|playoffs?)\b|\bvs\.? |\s@\s/i;
+/** Filler some guides put in empty slots, e.g. "No NHL game in this slot". */
+const PLACEHOLDER = /^no .* in this slot$/i;
+
+export function isPlaceholder(program?: BaseItem | null) {
+  return Boolean(program?.Name && PLACEHOLDER.test(program.Name.trim()));
+}
+
+export function isLiveProgram(program?: BaseItem | null) {
+  if (!program || isPlaceholder(program)) return false;
+  return Boolean(program.IsLive) || /^live\s*[:\-–]/i.test(program.Name ?? "");
+}
+
+/** A programme's name without the "Live:" its guide puts in front, which a LIVE badge already says. */
+export function programTitle(program?: BaseItem | null) {
+  return (program?.Name ?? "").replace(/^live\s*[:\-–]\s*/i, "").trim();
+}
+
+/** A short mark for a channel with no logo: "TVA SPORTS" → "TVA", "Rogers Sportsnet One" → "RSO". */
+export function channelMonogram(name: string) {
+  const words = channelName(name)
+    .replace(/[ᴬ-ᵪ]+|\b(HD|FHD|UHD|4K|SD)\b|[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!words.length) return "TV";
+  if (words[0].length <= 4 && (words.length === 1 || /^[\p{Lu}\p{N}]+$/u.test(words[0]))) return words[0].toUpperCase();
+  return words
+    .slice(0, 3)
+    .map((word) => word[0])
+    .join("")
+    .toUpperCase();
+}
+
+export function isSportsProgram(program?: BaseItem | null) {
+  if (!program || isPlaceholder(program)) return false;
+  return Boolean(program.IsSports) || SPORT_WORDS.test(program.Name ?? "");
+}
+
+/** A channel's name for display: no "CA EN:"-style lineup prefix. */
+export function channelName(name: string) {
+  // Also drops the superscript "ᴴᴰ" some lineups put after a name.
+  return name.replace(/^[A-Za-z]{2} ?[A-Za-z]{2}:\s*/, "").replace(/[\u1D2C-\u1D6A]+/g, "").trim() || name;
+}
 
 /** A channel's name the way matching reads it: lower case, no lineup prefix or "HD". */
 function plain(name: string) {

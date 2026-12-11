@@ -72,6 +72,31 @@ function center(rect: DOMRect) {
 }
 
 function nearest(from: HTMLElement, direction: Direction, list: HTMLElement[]) {
+  // Up and down go to the next row, however far sideways its nearest control is:
+  // a small chip at the left edge still beats a card two rows down.
+  if (direction === "up" || direction === "down") {
+    const origin = from.getBoundingClientRect();
+    const gap = (element: HTMLElement) => {
+      const rect = element.getBoundingClientRect();
+      if (direction === "down") return rect.top < origin.bottom - 8 && center(rect).y <= center(origin).y + 8 ? Infinity : Math.max(0, rect.top - origin.bottom);
+      return rect.bottom > origin.top + 8 && center(rect).y >= center(origin).y - 8 ? Infinity : Math.max(0, origin.top - rect.bottom);
+    };
+    const gaps = list.map((element) => (element === from ? Infinity : gap(element)));
+    const closest = Math.min(...gaps);
+    if (closest !== Infinity) list = list.filter((_, index) => gaps[index] <= closest + 24);
+  }
+  return pick(from, direction, list);
+}
+
+/** How far sideways a control sits from another, for moving up or down: the
+ * gap between their edges, with lined-up left edges breaking ties, so a wide
+ * control (the search box) drops onto the first thing under it, not the middle. */
+function beside(rect: DOMRect, origin: DOMRect) {
+  const gap = Math.max(0, rect.left - origin.right, origin.left - rect.right);
+  return gap + Math.abs(rect.left - origin.left) * 0.05;
+}
+
+function pick(from: HTMLElement, direction: Direction, list: HTMLElement[]) {
   const origin = from.getBoundingClientRect();
   const a = center(origin);
   let best: HTMLElement | null = null;
@@ -96,12 +121,12 @@ function nearest(from: HTMLElement, direction: Direction, list: HTMLElement[]) {
       case "down":
         if (rect.top < origin.bottom - 8 && b.y <= a.y + 8) continue;
         along = Math.max(0, rect.top - origin.bottom);
-        across = Math.abs(b.x - a.x);
+        across = beside(rect, origin);
         break;
       case "up":
         if (rect.bottom > origin.top + 8 && b.y >= a.y - 8) continue;
         along = Math.max(0, origin.top - rect.bottom);
-        across = Math.abs(b.x - a.x);
+        across = beside(rect, origin);
         break;
     }
     // Straight ahead wins over diagonal: sideways distance costs more.
@@ -172,6 +197,8 @@ export function reveal(element: HTMLElement) {
     let current = offset(content);
     if (element.hasAttribute("data-top") || inside.hasAttribute("data-top")) current = 0;
     else if (page.dataset.snap === "top") current = top - height * 0.02;
+    // Lists like the guide keep the focused row a third of the way down, with what's next in view.
+    else if (page.dataset.snap === "third") current = top - height * 0.3;
     else if (top - current < height * 0.1) current = top - height * 0.1;
     else if (bottom - current > height * 0.92) current = Math.min(bottom - height * 0.92, top - height * 0.1);
     const max = Math.max(0, content.offsetHeight - height);
@@ -249,6 +276,33 @@ export function installNav() {
     const row = target.closest?.("[data-row]");
     if (row) lastInRow.set(row, target);
     if (target.closest && !target.closest("[data-rail]") && !target.closest("[data-layer]")) lastContent = target;
+  });
+  // Pages and rows move by transform. Focusing something the browser thinks is out of
+  // view scrolls its box natively as well, which stacks on the transform and leaves the
+  // focused card off screen; undo any such scroll and place the card properly.
+  document.addEventListener(
+    "scroll",
+    (event) => {
+      const box = event.target as HTMLElement;
+      if (!(box instanceof HTMLElement) || !(box.hasAttribute("data-scroll") || box.querySelector(":scope > [data-track]"))) return;
+      if (!box.scrollTop && !box.scrollLeft) return;
+      box.scrollTop = 0;
+      box.scrollLeft = 0;
+      const active = document.activeElement as HTMLElement | null;
+      if (active && box.contains(active)) reveal(active);
+    },
+    true,
+  );
+  // A focused control taken out of the page (a list refreshing, a prompt ending) leaves the
+  // remote with nothing to move from; pick the page's first control rather than wait for a press.
+  document.addEventListener("focusout", (event) => {
+    if (event.relatedTarget) return;
+    const left = event.target as HTMLElement;
+    requestAnimationFrame(() => {
+      if (left.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+      const layer = scope();
+      focusInitial(layer === document ? document : (layer as HTMLElement));
+    });
   });
   // Bubble phase: the player and open menus listen in capture and take the keys they want first.
   window.addEventListener("keydown", (event) => {

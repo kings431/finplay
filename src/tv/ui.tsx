@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSession } from "../session";
 import { usePlayback } from "../playback";
 import { episodeCode, formatRuntime, imageUrl, ticksToSeconds } from "../media";
 import type { Auth } from "../jellyfin";
 import type { BaseItem } from "../types";
+import { channelMonogram, channelName, isLiveProgram, programTitle } from "../sports";
 import { focusInitial, focusKey } from "./nav";
 
 /** The focused card per page, so Back lands on it again. */
@@ -101,10 +102,12 @@ export function Img({ src, className, alt = "" }: { src?: string; className?: st
 /** Opens an item the way a TV app should: shows go to their page, things in progress play. */
 export function useOpen() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { play } = usePlayback();
   return (item: BaseItem, how: "page" | "play" = "page") => {
-    if (item.Type === "TvChannel") return void play(item, { fromStart: true, returnTo: "/livetv" });
-    if (how === "play") return void play(item, { resume: true });
+    // Stopping comes back to where it was started, not to the title's page.
+    if (item.Type === "TvChannel") return void play(item, { fromStart: true, returnTo: location.pathname });
+    if (how === "play") return void play(item, { resume: true, returnTo: location.pathname });
     navigate(`/item/${item.Id}`);
   };
 }
@@ -156,18 +159,51 @@ export function ChannelCard({ item, onSelect, onFocus }: CardProps) {
   const start = program?.StartDate ? Date.parse(program.StartDate) : 0;
   const end = program?.EndDate ? Date.parse(program.EndDate) : 0;
   const progress = start && end > start ? Math.min(1, Math.max(0, (now - start) / (end - start))) : 0;
+  const name = channelName(item.Name);
+  const left = end > now ? timeLeft(end - now) : "";
+  const title = programTitle(program);
+  // A channel whose guide just repeats its name ("NHL NETWORK" on NHL NETWORK) says it once.
+  const sameName = !title || title.toLowerCase() === name.toLowerCase();
   return (
     <button className="card channel-card" data-key={item.Id} onClick={onSelect} onFocus={onFocus}>
-      <div className="card-art channel-art">
-        <span className="card-fallback">{item.ChannelNumber ? `${item.ChannelNumber} ` : ""}{item.Name}</span>
-        {client ? <Img className="contain" src={imageUrl(client.auth, item.Id, "Primary", item.ImageTags?.Primary, 0, 320)} /> : null}
-        {program?.IsLive || program?.IsSports ? <span className="card-live">LIVE</span> : null}
-        {progress > 0 ? <span className="card-progress"><i style={{ width: `${progress * 100}%` }} /></span> : null}
+      <div className="channel-card-body">
+        <ChannelMark item={item} auth={client?.auth} />
+        <div className="channel-card-text">
+          <span className="channel-card-head">
+            {isLiveProgram(program) ? <em className="live-dot">LIVE</em> : null}
+            <span>{[item.ChannelNumber, sameName ? "" : name].filter(Boolean).join("  ")}</span>
+          </span>
+          <span className="channel-card-title">{sameName ? name : title}</span>
+        </div>
       </div>
-      <span className="card-title">{program?.Name ?? item.Name}</span>
-      <span className="card-sub">{[item.ChannelNumber, item.Name].filter(Boolean).join(" · ")}</span>
+      <div className="channel-card-foot">
+        <span className="channel-card-bar">
+          <i style={{ width: `${progress * 100}%` }} />
+        </span>
+        <span>{left}</span>
+      </div>
     </button>
   );
+}
+
+/** A channel's logo on a light tile, or its initials where it has none. */
+export function ChannelMark({ item, auth, className = "" }: { item: BaseItem; auth?: Auth; className?: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = auth && !failed ? imageUrl(auth, item.Id, "Primary", item.ImageTags?.Primary, 0, 240) : undefined;
+  if (!src) return <span className={`channel-mark is-monogram ${className}`}>{channelMonogram(item.Name)}</span>;
+  return (
+    <span className={`channel-mark ${className}`}>
+      <img src={src} alt="" onError={() => setFailed(true)} />
+    </span>
+  );
+}
+
+/** "1h 20m left", "12m left", or "Ending" in the last minute. */
+function timeLeft(ms: number) {
+  const minutes = Math.round(ms / 60_000);
+  if (minutes < 1) return "Ending";
+  const hours = Math.floor(minutes / 60);
+  return `${hours ? `${hours}h ` : ""}${minutes % 60 || !hours ? `${minutes % 60}m` : ""}`.trim() + " left";
 }
 
 /** A titled, horizontally scrolling row of cards. */

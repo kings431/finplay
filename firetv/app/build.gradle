@@ -1,0 +1,60 @@
+// The Fire TV app: a full-screen WebView showing the TV build (vite --mode tv), the same
+// bundle the Samsung package carries. Built by scripts/firetv.mjs, which copies that bundle
+// into src/main/assets/www and passes the version from package.json.
+
+plugins {
+    id "com.android.application"
+}
+
+def finplayVersion = (findProperty("finplayVersion") ?: "0.0.0").toString()
+def parts = finplayVersion.tokenize(".").collect { it.replaceAll(/\D.*/, "") }.collect { it ? it.toInteger() : 0 }
+while (parts.size() < 3) parts << 0
+// 0.3.38 -> 3038; always rises with the version, which Android needs to accept an update.
+def finplayVersionCode = Math.max(1, parts[0] * 1000000 + parts[1] * 1000 + parts[2])
+
+android {
+    namespace "app.finplay.tv"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "app.finplay.tv"
+        // Fire OS 5 (the first Fire TV Stick) is Android 5.1.
+        minSdk 22
+        targetSdk 34
+        versionCode finplayVersionCode
+        versionName finplayVersion
+        // A dev build opens the dev server instead of the bundled app (scripts/firetv.mjs dev).
+        buildConfigField "String", "START_URL", "\"${(findProperty("startUrl") ?: "").toString()}\""
+        buildConfigField "String", "RELEASES_URL", "\"https://api.github.com/repos/kings431/finplay/releases/latest\""
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        // Every release must be signed with the same key, or Fire TV refuses it as an update.
+        // scripts/firetv.mjs passes the keystore; without one the build uses the debug key.
+        release {
+            def store = System.getenv("FINPLAY_KEYSTORE")
+            if (store) {
+                storeFile file(store)
+                storePassword System.getenv("FINPLAY_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("FINPLAY_KEY_ALIAS") ?: "finplay"
+                keyPassword System.getenv("FINPLAY_KEY_PASSWORD") ?: System.getenv("FINPLAY_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig System.getenv("FINPLAY_KEYSTORE") ? signingConfigs.release : signingConfigs.debug
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}

@@ -326,6 +326,8 @@ export type Settings = {
   crashReports: boolean;
   /** An overlay timing key presses and frames, for reporting how a TV performs. */
   perfStats: boolean;
+  /** On the TV, a title's trailer plays behind it once focus rests there. */
+  trailerPreviews: "off" | "muted" | "sound";
 };
 
 export type HeroSource = "resume" | "nextUp" | "picks" | "latest" | "favorites";
@@ -353,6 +355,7 @@ export const DEFAULT_SETTINGS: Settings = {
   streamystatsUrl: "",
   crashReports: true,
   perfStats: false,
+  trailerPreviews: "muted",
 };
 
 export type MediaSegment = {

@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       // The TV dev loader reaches the dev server over the local network.
       host: tv ? "0.0.0.0" : "127.0.0.1",
+      // The NHL API sends no CORS headers; pages served from here ask through this.
+      proxy: { "/nhle": { target: "https://api-web.nhle.com", changeOrigin: true, rewrite: (path) => path.replace(/^\/nhle/, "") } },
       watch: {
         ignored: ["**/src-tauri/**"],
       },

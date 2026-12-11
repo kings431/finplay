@@ -3,7 +3,7 @@ import { useSession } from "../../session";
 import { usePlayback } from "../../playback";
 import { useCached } from "../../cache";
 import { imageUrl } from "../../media";
-import { dayKey, isLive, isOver, nhlSchedule, watchOptions, type NhlGame } from "../../sports";
+import { channelName, dayKey, isLive, isLiveProgram, isOver, isSportsProgram, nhlSchedule, watchOptions, type NhlGame } from "../../sports";
 import type { BaseItem } from "../../types";
 import { focusElement, focusRail } from "../nav";
 import { Empty, Img, Spinner, usePageFocus } from "../ui";
@@ -56,7 +56,7 @@ export function LiveTv() {
   useEffect(() => sessionStorage.setItem("finplay.tv.liveTab", tab), [tab]);
   const list = useMemo(() => {
     const all = channels.data ?? [];
-    if (tab === "sports") return all.filter((channel) => channel.CurrentProgram?.IsSports);
+    if (tab === "sports") return all.filter((channel) => isSportsProgram(channel.CurrentProgram));
     if (tab === "favorites") return all.filter((channel) => channel.UserData?.IsFavorite);
     return all;
   }, [channels.data, tab]);
@@ -134,6 +134,15 @@ function Guide({ channels }: { channels: BaseItem[] }) {
   const programs = usePrograms(channels, floor, index);
   const grid = useRef<HTMLDivElement>(null);
   const wantFocus = useRef(false);
+  /** Focus belongs in the grid: from when the guide opens until the remote leaves it. */
+  const owns = useRef(true);
+  useEffect(() => {
+    const onFocus = (event: FocusEvent) => {
+      owns.current = Boolean(grid.current?.contains(event.target as Node));
+    };
+    document.addEventListener("focusin", onFocus);
+    return () => document.removeEventListener("focusin", onFocus);
+  }, []);
   const windowEnd = windowStart + WINDOW_MINUTES * MINUTE;
   const at = Math.min(index, channels.length - 1);
 
@@ -149,7 +158,9 @@ function Guide({ channels }: { channels: BaseItem[] }) {
   const cellKey = (channel: BaseItem, program: BaseItem | null) => `${channel.Id}:${program?.Id ?? "none"}`;
 
   useLayoutEffect(() => {
-    if (!wantFocus.current) return;
+    // The focused cell can be replaced under the remote, as when "Loading guide…" gives way to the programmes.
+    const lost = owns.current && (!document.activeElement || document.activeElement === document.body);
+    if (!wantFocus.current && !lost) return;
     wantFocus.current = false;
     focusElement(grid.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(cellKey(focused, programAt(focused, cursor)))}"]`) ?? grid.current?.querySelector<HTMLElement>(`[data-channel="${at}"]`));
   });
@@ -223,7 +234,7 @@ function Guide({ channels }: { channels: BaseItem[] }) {
             ))}
           </div>
         </div>
-        <div className="guide-scroll" data-scroll>
+        <div className="guide-scroll" data-scroll data-snap="third">
         <div className="guide-body" style={{ height: `${channels.length * ROW}rem` }}>
           {nowLeft !== null ? <span className="guide-now" style={{ left: `${CHANNEL_COLUMN + nowLeft}rem` }} /> : null}
           {channels.slice(from, to).map((channel, offset) => {
@@ -236,7 +247,7 @@ function Guide({ channels }: { channels: BaseItem[] }) {
                 <div className="guide-channel">
                   <span className="guide-number">{channel.ChannelNumber}</span>
                   <span className="guide-logo">{client ? <Img className="contain" src={imageUrl(client.auth, channel.Id, "Primary", channel.ImageTags?.Primary, 0, 160)} /> : null}</span>
-                  <span className="guide-name">{channel.Name}</span>
+                  <span className="guide-name">{channelName(channel.Name)}</span>
                 </div>
                 <div className="guide-programs">
                   {list.length ? (
@@ -247,7 +258,7 @@ function Guide({ channels }: { channels: BaseItem[] }) {
                       return (
                         <button
                           key={program.Id}
-                          className={`guide-cell${airing ? " airing" : ""}${program.IsSports ? " sports" : ""}`}
+                          className={`guide-cell${airing ? " airing" : ""}${isSportsProgram(program) ? " sports" : ""}`}
                           data-cell={cellKey(channel, program)}
                           data-channel={row}
                           data-autofocus={(active && start <= cursor && end > cursor) || undefined}
@@ -304,15 +315,17 @@ function GuideInfo({ channel, program, now }: { channel?: BaseItem; program: Bas
   const airing = start <= now && end > now;
   const progress = airing && end > start ? (now - start) / (end - start) : 0;
   const art = program?.ImageTags?.Primary && client ? imageUrl(client.auth, program.Id, "Primary", program.ImageTags.Primary, 0, 420) : undefined;
+  // Most guides have no programme pictures; the channel's logo fills the space instead.
+  const mark = !art && client && channel.ImageTags?.Primary ? imageUrl(client.auth, channel.Id, "Primary", channel.ImageTags.Primary, 0, 200) : undefined;
   return (
     <div className="guide-info">
-      <div className="guide-info-art">{art ? <Img src={art} /> : null}</div>
+      <div className={`guide-info-art${mark ? " is-logo" : ""}`}>{art ? <Img src={art} /> : mark ? <Img className="contain" src={mark} /> : null}</div>
       <div className="guide-info-text">
         <p className="eyebrow">
-          {[channel.ChannelNumber, channel.Name].filter(Boolean).join(" · ")}
+          {[channel.ChannelNumber, channelName(channel.Name)].filter(Boolean).join(" · ")}
         </p>
         <h2>
-          {airing && (program?.IsLive || program?.IsSports) ? <em className="live-dot">LIVE</em> : null}
+          {airing && isLiveProgram(program) ? <em className="live-dot">LIVE</em> : null}
           {program?.Name ?? "No guide information"}
         </h2>
         {program ? (

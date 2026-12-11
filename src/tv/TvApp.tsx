@@ -12,6 +12,7 @@ import { focusElement, focusInitial } from "./nav";
 import { Home } from "./pages/Home";
 import { Library } from "./pages/Library";
 import { Detail } from "./pages/Detail";
+import { Person } from "./pages/Person";
 import { LiveTv } from "./pages/LiveTv";
 import { Search } from "./pages/Search";
 import { Diagnostics, Settings } from "./pages/Settings";
@@ -110,6 +111,7 @@ function Shell() {
 function BackKey() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { busy, stop } = usePlayback();
   const [note, setNote] = useState("");
   const armed = useRef(0);
   const timer = useRef(0);
@@ -124,6 +126,11 @@ function BackKey() {
       const resume = document.querySelector<HTMLElement>(".sheet-backdrop");
       if (resume) {
         resume.click();
+        return;
+      }
+      // "Tuning…" or "Starting…": Back calls it off and stays put.
+      if (busy && !location.pathname.startsWith("/playing")) {
+        void stop();
         return;
       }
       if (input) {
@@ -152,7 +159,7 @@ function BackKey() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [location, navigate]);
+  }, [location, navigate, busy, stop]);
   return note ? <div className="toast">{note}</div> : null;
 }
 
@@ -212,6 +219,7 @@ export function TvApp() {
                       <Route path="/" element={<Home />} />
                       <Route path="/library/:id" element={<Library />} />
                       <Route path="/item/:id" element={<Detail />} />
+                      <Route path="/person/:id" element={<Person />} />
                       <Route path="/livetv" element={<LiveTv />} />
                       <Route path="/search" element={<Search />} />
                       <Route path="/settings" element={<Settings />} />

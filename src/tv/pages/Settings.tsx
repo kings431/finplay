@@ -8,6 +8,7 @@ import type { Settings as Prefs } from "../../types";
 import { usePageFocus } from "../ui";
 import { useNavigate } from "react-router-dom";
 import { diagEntries } from "../diag";
+import { androidShell } from "../../tv";
 
 type Option<T> = { value: T; label: string };
 
@@ -37,6 +38,7 @@ const ON_OFF: Option<boolean>[] = [
 export function Settings() {
   const { username, server, logout, addAccount, accounts } = useSession();
   const [prefs, setPrefs] = useState(loadSettings);
+  const android = androidShell();
   const [engine, setEngine] = useState(tvEngine);
   const [liveMode, setLiveMode] = useState(tvLiveMode);
   const navigate = useNavigate();
@@ -73,19 +75,22 @@ export function Settings() {
       </section>
       <section className="setting-group">
         <h2>Playback</h2>
-        <Choice
-          label="Video player"
-          hint={avplay() ? "Samsung's player handles live TV, 4K, HEVC and surround best. Switch only if a stream won't play." : "Samsung's player isn't available here."}
-          value={engine}
-          options={[
-            { value: "native" as const, label: "Samsung (recommended)" },
-            { value: "browser" as const, label: "Browser" },
-          ]}
-          onPick={(value) => {
-            setTvEngine(value);
-            setEngine(value);
-          }}
-        />
+        {/* Only Samsung TVs have a second player to pick. */}
+        {avplay() ? (
+          <Choice
+            label="Video player"
+            hint="Samsung's player handles live TV, 4K, HEVC and surround best. Switch only if a stream won't play."
+            value={engine}
+            options={[
+              { value: "native" as const, label: "Samsung (recommended)" },
+              { value: "browser" as const, label: "Browser" },
+            ]}
+            onPick={(value) => {
+              setTvEngine(value);
+              setEngine(value);
+            }}
+          />
+        ) : null}
         <Choice
           label="Live TV"
           hint="Through Jellyfin repackages channels so a stream that stalls or repeats doesn't loop or lose its sound. Direct passes the channel through untouched."
@@ -119,6 +124,17 @@ export function Settings() {
         />
         <Choice label="Skip intros automatically" value={prefs.autoSkipIntro} options={ON_OFF} onPick={(value) => change("autoSkipIntro", value)} />
         <Choice label="Play the next episode" value={prefs.autoplayNext} options={ON_OFF} onPick={(value) => change("autoplayNext", value)} />
+        <Choice
+          label="Trailer previews"
+          hint="Plays a title's trailer behind it when you stop on it for a moment."
+          value={prefs.trailerPreviews}
+          options={[
+            { value: "muted" as const, label: "Muted" },
+            { value: "sound" as const, label: "With sound" },
+            { value: "off" as const, label: "Off" },
+          ]}
+          onPick={(value) => change("trailerPreviews", value)}
+        />
       </section>
       <section className="setting-group">
         <h2>About</h2>
@@ -134,7 +150,22 @@ export function Settings() {
             </button>
           </div>
         </div>
-        <p className="muted">Finplay for Samsung TV {VERSION}</p>
+        {android ? (
+          <div className="setting" data-row>
+            <div className="setting-text">
+              <strong>Updates</strong>
+              <span>Finplay checks for a new version each time it opens.</span>
+            </div>
+            <div className="chips">
+              <button className="chip" onClick={() => android.checkForUpdate()}>
+                Check now
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <p className="muted">
+          Finplay for {android ? "Fire TV" : "Samsung TV"} {VERSION}
+        </p>
       </section>
     </div>
   );

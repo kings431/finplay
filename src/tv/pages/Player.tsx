@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlayback, usePlaybackClock } from "../../playback";
-import { audioStreams, episodeCode, formatClock, streamLabel, subtitleStreams } from "../../media";
+import { audioStreams, episodeCode, formatClock, streamLabel, subtitleStreams, ticksToSeconds } from "../../media";
 import { playerRequest } from "../../player";
 import { webNextTitle, webPlayNext, webSegment } from "../../webplayer";
 import type { BaseItem } from "../../types";
@@ -9,6 +9,9 @@ import { hasLineup, neighbour, setLastChannel, setLineup } from "../lineup";
 import { useSession } from "../../session";
 import { diag } from "../diag";
 import { Spinner } from "../ui";
+import { useCached } from "../../cache";
+import type { Auth } from "../../jellyfin";
+import { trickplayFrame, trickplaySource, trickplayTileUrl, type TrickplaySource } from "../../trickplay";
 
 /** Controls fade after this long untouched while playing. */
 const HIDE_MS = 5000;
@@ -103,6 +106,11 @@ export function Player() {
   );
 
   const { client } = useSession();
+  /** The channel last asked for while it's still tuning, so quick presses keep stepping from it. */
+  const pendingZap = useRef<string | null>(null);
+  useEffect(() => {
+    if (!busy) pendingZap.current = null;
+  }, [busy]);
   const zap = useCallback(
     async (step: number) => {
       if (!active || active.item.Type !== "TvChannel") return;
@@ -111,9 +119,11 @@ export function Player() {
         say("Loading channels…");
         setLineup((await client.liveChannels()).Items ?? []);
       }
-      const next = neighbour(active.item.Id, step);
+      const from = pendingZap.current ?? active.item.Id;
+      const next = neighbour(from, step);
       diag("zap", `${step > 0 ? "up" : "down"} → ${next?.Name ?? "none"}`);
-      if (!next || next.Id === active.item.Id) return;
+      if (!next || next.Id === from) return;
+      pendingZap.current = next.Id;
       setLastChannel(next.Id);
       say(`${next.ChannelNumber ? `${next.ChannelNumber} · ` : ""}${next.Name}`);
       void play(next, { fromStart: true, local: true, returnTo: active.returnTo ?? "/livetv" });
@@ -251,15 +261,41 @@ export function Player() {
     } else wake();
   }, [paused, wake]);
 
+  const segment = live || !active ? null : webSegment(position);
+  const nextTitle = live || !active ? "" : webNextTitle();
+  const showNext = Boolean(nextTitle) && (segment?.type === "Outro" || (duration > 0 && duration - position < 30));
+  const skip = segment && segment.type !== "Outro" && !showNext ? segment : null;
+  // A prompt that appears takes the remote, so OK plays next or skips rather than pausing.
+  const promptKey = showNext ? `next:${nextTitle}` : skip ? `skip:${skip.type}:${skip.end}` : "";
+  const prompt = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!promptKey || state.current.menu || state.current.scrub !== null) return;
+    focusElement(prompt.current);
+  }, [promptKey]);
+
+  // Scrub previews: the title as Jellyfin describes it in full, since cards and
+  // lists leave the trickplay layout out.
+  const itemId = active && !live ? active.item.Id : null;
+  const described = useCached(client && itemId && !active?.item.Trickplay ? `tv:item:${itemId}` : null, () => client!.item(itemId!));
+  const trickItem = active?.item.Trickplay ? active.item : described.data;
+  const preview = useMemo(
+    () => (active && trickItem && trickItem.Id === active.item.Id ? trickplaySource(trickItem, active.mediaSourceId, ticksToSeconds(active.baseTicks)) : null),
+    [active, trickItem],
+  );
+  // The first sheet is fetched ahead, so the first scrub has a picture straight away.
+  useEffect(() => {
+    if (!preview || !client) return;
+    new Image().src = trickplayTileUrl(client.auth, preview, trickplayFrame(preview, position).tile);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, client]);
+
   if (!active) return <div className="player">{busy ? <Spinner /> : null}</div>;
 
   const { title, sub } = titles(active.item);
   const program = live ? active.item.CurrentProgram : undefined;
   const shownTime = scrub ?? position;
-  const segment = live ? null : webSegment(position);
-  const nextTitle = live ? "" : webNextTitle();
-  const showNext = Boolean(nextTitle) && (segment?.type === "Outro" || (duration > 0 && duration - position < 30));
   const loading = busy || !started;
+  const nextIn = duration > 0 ? Math.max(0, Math.ceil(duration - position)) : 0;
   const streams = active.streams ?? [];
   const audio = audioStreams(streams);
   const subs = subtitleStreams(streams);
@@ -293,14 +329,15 @@ export function Player() {
       </div>
 
       <div className="prompts" data-prompt>
-        {segment && segment.type !== "Outro" && !showNext ? (
-          <button className="btn btn-primary" onClick={() => void seek(segment.end)}>
-            Skip {segment.type === "Recap" ? "recap" : segment.type === "Preview" ? "preview" : "intro"}
+        {skip ? (
+          <button ref={prompt} key={promptKey} className="btn btn-primary" onClick={() => void seek(skip.end)}>
+            Skip {skip.type === "Recap" ? "recap" : skip.type === "Preview" ? "preview" : "intro"}
           </button>
         ) : null}
         {showNext ? (
-          <button className="btn btn-primary" onClick={() => webPlayNext()}>
-            Up next: {nextTitle} ›
+          <button ref={prompt} key={promptKey} className="btn btn-primary up-next" onClick={() => webPlayNext()}>
+            <span className="up-next-label">Up next{nextIn > 0 ? ` · ${nextIn >= 60 ? formatClock(nextIn) : `${nextIn}s`}` : ""}</span>
+            <span>{nextTitle} ›</span>
           </button>
         ) : null}
       </div>
@@ -308,6 +345,7 @@ export function Player() {
       <div className="osd-bottom" aria-hidden={!shown}>
         <button ref={bar} className={`bar${live ? " live" : ""}`} aria-label={live ? "Live" : "Position"}>
           <span className="bar-fill" style={{ width: `${fraction * 100}%` }} />
+          {scrub !== null && preview && client ? <ScrubThumb auth={client.auth} source={preview} time={scrub} at={fraction} /> : null}
           {scrub !== null ? <span className="bar-scrub" style={{ left: `${fraction * 100}%` }}>{formatClock(scrub)}</span> : null}
         </button>
         <div className="bar-times">
@@ -395,5 +433,27 @@ function Menu({ title, options, onPick }: { title: string; options: { key: numbe
         </div>
       </div>
     </div>
+  );
+}
+
+/** Shown width of a scrub preview, in CSS pixels; its height follows the frame's shape. */
+const THUMB_WIDTH = 384;
+
+/** The frame at `time`, cut out of Jellyfin's tile sheet with a background offset. */
+function ScrubThumb({ auth, source, time, at }: { auth: Auth; source: TrickplaySource; time: number; at: number }) {
+  const { info } = source;
+  const frame = trickplayFrame(source, time);
+  const scale = THUMB_WIDTH / info.Width;
+  const height = Math.round(info.Height * scale);
+  return (
+    <span className="bar-thumb" style={{ left: `clamp(${THUMB_WIDTH / 2}px, ${at * 100}%, calc(100% - ${THUMB_WIDTH / 2}px))`, width: THUMB_WIDTH, height }}>
+      <span
+        style={{
+          backgroundImage: `url("${trickplayTileUrl(auth, source, frame.tile)}")`,
+          backgroundSize: `${info.TileWidth * THUMB_WIDTH}px ${info.TileHeight * height}px`,
+          backgroundPosition: `${-frame.column * THUMB_WIDTH}px ${-frame.row * height}px`,
+        }}
+      />
+    </span>
   );
 }

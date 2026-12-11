@@ -135,3 +135,53 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           args: ${{ matrix.args }}
+
+  # Fire TV: the TV bundle (the same one the Samsung package carries) in the firetv/ app,
+  # attached to the release, where installed Fire TVs look for their updates.
+  firetv:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      FIRETV_KEYSTORE_BASE64: ${{ secrets.FIRETV_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Caches Gradle; the version itself comes from firetv/gradlew.
+      - uses: gradle/actions/setup-gradle@v4
+
+      - run: npm ci && chmod +x firetv/gradlew
+
+      # Every release must carry the same signature, or Fire TV won't accept it as an update.
+      - name: Signing key
+        if: env.FIRETV_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$FIRETV_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/finplay.jks"
+          echo "FINPLAY_KEYSTORE=$RUNNER_TEMP/finplay.jks" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          FINPLAY_KEYSTORE_PASSWORD: ${{ secrets.FIRETV_KEYSTORE_PASSWORD }}
+          FINPLAY_KEY_ALIAS: finplay
+        run: node scripts/firetv.mjs build
+
+      - name: Attach to the release
+        if: env.FIRETV_KEYSTORE_BASE64 != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; else tag="v$(node -p "require('./package.json').version")"; fi
+          gh release upload "$tag" dist-tv-packages/Finplay-FireTV.apk --clobber
+
+      - name: No signing key
+        if: env.FIRETV_KEYSTORE_BASE64 == ''
+        run: echo "::warning::Fire TV APK built but not attached: add the FIRETV_KEYSTORE_BASE64 and FIRETV_KEYSTORE_PASSWORD secrets so every release is signed with the same key."

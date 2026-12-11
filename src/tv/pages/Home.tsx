@@ -3,7 +3,9 @@ import { useSession } from "../../session";
 import { useCached } from "../../cache";
 import type { BaseItem } from "../../types";
 import { dayNumber, discoveryRows, topRow } from "../../homeRows";
-import { backdrop, ChannelCard, Img, logo, metaLine, PosterCard, Row, Spinner, useOpen, usePageFocus, WideCard } from "../ui";
+import { channelName, isLiveProgram, isPlaceholder, isSportsProgram, programTitle } from "../../sports";
+import { TrailerPreview } from "../trailer";
+import { backdrop, ChannelCard, ChannelMark, Img, logo, metaLine, PosterCard, Row, Spinner, useOpen, usePageFocus, WideCard } from "../ui";
 
 /** How long focus rests on a card before the backdrop follows it; skimming a row loads nothing. */
 const SETTLE_MS = 350;
@@ -19,8 +21,15 @@ export function Home() {
   const media = useMemo(() => views.filter((view) => view.CollectionType === "movies" || view.CollectionType === "tvshows"), [views]);
   const hasLive = views.some((view) => view.CollectionType === "livetv");
   const latest = useCached(
-    client && media.length ? `tv:latest:${userId}:${media.map((view) => view.Id).join(",")}` : null,
-    async () => Promise.all(media.map(async (view) => ({ view, items: await client!.latest(view.Id).catch(() => [] as BaseItem[]) }))),
+    client && media.length ? `tv:latest-shows:${userId}:${media.map((view) => view.Id).join(",")}` : null,
+    // A shows library answers with new episodes and seasons; the row shows their shows, once each.
+    async () =>
+      Promise.all(
+        media.map(async (view) => {
+          const items = await client!.latest(view.Id).catch(() => [] as BaseItem[]);
+          return { view, items: view.CollectionType === "tvshows" ? asShows(items) : items };
+        }),
+      ),
     { persist: true },
   );
   const live = useCached(
@@ -28,9 +37,9 @@ export function Home() {
     async () => {
       const channels = (await client!.liveChannels()).Items ?? [];
       // Sports first, then whatever else is live; a row, not the whole guide.
-      const score = (channel: BaseItem) => (channel.CurrentProgram?.IsSports ? 0 : channel.CurrentProgram?.IsLive ? 1 : 2);
+      const score = (channel: BaseItem) => (isSportsProgram(channel.CurrentProgram) ? 0 : isLiveProgram(channel.CurrentProgram) ? 1 : 2);
       return channels
-        .filter((channel) => channel.CurrentProgram)
+        .filter((channel) => channel.CurrentProgram && !isPlaceholder(channel.CurrentProgram))
         .sort((a, b) => score(a) - score(b))
         .slice(0, 20);
     },
@@ -93,7 +102,7 @@ export function Home() {
     live.data?.length ? (
       <Row key="live" title="On now">
         {live.data.map((channel) => (
-          <ChannelCard key={channel.Id} item={channel} onSelect={() => open(channel)} onFocus={() => feature(channel.CurrentProgram ?? channel)} />
+          <ChannelCard key={channel.Id} item={channel} onSelect={() => open(channel)} onFocus={() => feature(channel)} />
         ))}
       </Row>
     ) : null,
@@ -131,10 +140,36 @@ export function Home() {
   );
 }
 
+/** Episodes and seasons as the shows they belong to, each show once, newest first. */
+function asShows(items: BaseItem[]): BaseItem[] {
+  const seen = new Set<string>();
+  const shows: BaseItem[] = [];
+  for (const item of items) {
+    if (item.Type === "Series") {
+      if (!seen.has(item.Id)) shows.push(item);
+      seen.add(item.Id);
+      continue;
+    }
+    if (!item.SeriesId || seen.has(item.SeriesId)) continue;
+    seen.add(item.SeriesId);
+    shows.push({
+      Id: item.SeriesId,
+      Name: item.SeriesName ?? item.Name,
+      Type: "Series",
+      ImageTags: item.SeriesPrimaryImageTag ? { Primary: item.SeriesPrimaryImageTag } : {},
+      ParentBackdropItemId: item.ParentBackdropItemId,
+      ParentBackdropImageTags: item.ParentBackdropImageTags,
+      ProductionYear: item.ProductionYear,
+    } as BaseItem);
+  }
+  return shows;
+}
+
 /** The top of Home: whatever the remote rests on, large. */
 function Hero({ item }: { item?: BaseItem }) {
   const { client } = useSession();
   if (!client || !item) return <div className="hero hero-empty" />;
+  if (item.Type === "TvChannel") return <ChannelHero channel={item} />;
   const art = backdrop(client.auth, item);
   const mark = logo(client.auth, item);
   const title = item.Type === "Episode" ? item.SeriesName : item.Name;
@@ -142,6 +177,7 @@ function Hero({ item }: { item?: BaseItem }) {
     <div className="hero">
       <div className="hero-art" key={art ?? item.Id}>
         <Img src={art} />
+        <TrailerPreview item={item} />
       </div>
       <div className="hero-shade" />
       <div className="hero-copy">
@@ -149,6 +185,40 @@ function Hero({ item }: { item?: BaseItem }) {
         {item.Type === "Episode" ? <p className="hero-episode">{item.Name}</p> : null}
         <p className="meta">{metaLine(item).join("  ·  ")}</p>
         {item.Overview ? <p className="hero-overview">{item.Overview}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/** The hero for a channel: what's on, where, and until when. */
+function ChannelHero({ channel }: { channel: BaseItem }) {
+  const { client } = useSession();
+  const program = channel.CurrentProgram;
+  const start = program?.StartDate ? new Date(program.StartDate) : null;
+  const end = program?.EndDate ? new Date(program.EndDate) : null;
+  const clock = (date: Date) => date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const minutesLeft = end ? Math.max(0, Math.round((end.getTime() - Date.now()) / 60_000)) : 0;
+  const left = minutesLeft >= 60 ? `${Math.floor(minutesLeft / 60)}h ${minutesLeft % 60}m left` : minutesLeft > 0 ? `${minutesLeft}m left` : "";
+  const art = program && client ? backdrop(client.auth, program) : undefined;
+  return (
+    <div className="hero hero-channel">
+      {art ? (
+        <div className="hero-art" key={art}>
+          <Img src={art} />
+        </div>
+      ) : null}
+      <div className="hero-shade" />
+      <div className="hero-copy">
+        <div className="hero-channel-line">
+          <ChannelMark item={channel} auth={client?.auth} className="small" />
+          <span>{[channel.ChannelNumber, channelName(channel.Name)].filter(Boolean).join("  ")}</span>
+        </div>
+        <h1 className="hero-title">{programTitle(program) || channelName(channel.Name)}</h1>
+        <p className="meta">
+          {isLiveProgram(program) ? <em className="live-dot">LIVE</em> : null}
+          {[start && end ? `${clock(start)} – ${clock(end)}` : "", left].filter(Boolean).join("  ·  ")}
+        </p>
+        {program?.Overview ? <p className="hero-overview">{program.Overview}</p> : null}
       </div>
     </div>
   );

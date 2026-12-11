@@ -254,6 +254,8 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
   /** When a live channel that was playing dropped, to retune a few times without giving up. */
   const reconnectRef = useRef<{ itemId: string; times: number[] }>({ itemId: "", times: [] });
   const playRef = useRef<(item: BaseItem, options?: PlayOptions) => Promise<void>>(async () => {});
+  /** Bumped by every play and stop; a play whose number is no longer current gives up. */
+  const playGenRef = useRef(0);
   const [resumeAsk, setResumeAsk] = useState<ResumeAsk | null>(null);
   navigateRef.current = navigate;
   activeRef.current = active;
@@ -320,15 +322,9 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       setActive(null);
       trickplayRef.current?.dispose();
       trickplayRef.current = null;
-      if (!stopSent.current) {
-        stopSent.current = true;
-        await report(current, "stop", positionRef.current, false);
-      }
-      // Resume/progress just landed on the server. Home keeps painting its last
-      // snapshot (the hero stays instant) while Continue Watching refetches.
-      markStale("home:");
-      invalidate(`item:${current.item.Id}`);
-      if (current.item.SeriesId) invalidate(`item:${current.item.SeriesId}`);
+      const reportStop = !stopSent.current;
+      stopSent.current = true;
+      // Leave first: on a slow server the stop report kept the viewer on a dead player.
       if (navigateAway && miniRef.current) {
         // Leave the viewer on whatever they were browsing.
         miniRef.current = false;
@@ -337,6 +333,12 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
       } else if (navigateAway) {
         navigateRef.current(statusRef.current === "ready" ? current.returnTo ?? `/item/${current.item.Id}` : "/downloads", { replace: true });
       }
+      if (reportStop) await report(current, "stop", positionRef.current, false);
+      // Resume/progress just landed on the server. Home keeps painting its last
+      // snapshot (the hero stays instant) while Continue Watching refetches.
+      markStale("home:");
+      invalidate(`item:${current.item.Id}`);
+      if (current.item.SeriesId) invalidate(`item:${current.item.SeriesId}`);
     },
     [report],
   );
@@ -348,7 +350,7 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
     const listed = listedRef.current;
     const queue = queueRef.current;
     actionRef.current = { kind: "auto-next", at: Date.now() };
-    const options: PlayOptions = { resume: true, local: true, queue: listed ? queue ?? [] : queue, history: listed ? [...historyRef.current, current.item] : undefined };
+    const options: PlayOptions = { resume: true, local: true, returnTo: current.returnTo, queue: listed ? queue ?? [] : queue, history: listed ? [...historyRef.current, current.item] : undefined };
     // The stop report goes out with the queue as it was, then a second Next has nothing to take.
     const finished = finish(false);
     nextRef.current = null;
@@ -493,6 +495,10 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
   const play = useCallback(
     async (item: BaseItem, options?: PlayOptions) => {
       if (!client) return;
+      // Each request outdates the ones before it: flicking through channels, the
+      // slowest answer used to arrive last and win, leaving the wrong channel on.
+      const generation = ++playGenRef.current;
+      const superseded = () => generation !== playGenRef.current;
       setError("");
       setBusy(true);
       const settings = loadSettings();
@@ -522,6 +528,12 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
           subtitles?: PlayRequest["subtitles"];
         },
       ) => {
+        if (superseded()) {
+          // Opened for nothing: give the tuner or transcode back.
+          if (playback.liveStreamId) void client.closeLiveStream(playback.liveStreamId).catch(() => {});
+          else if (playback.method === "Transcode") void client.stopEncoding(playback.playSessionId).catch(() => {});
+          return;
+        }
         const previous = activeRef.current;
         // Started over the top of something else, as remote controls can.
         if (previous && !stopSent.current) {
@@ -764,9 +776,9 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
           subtitles,
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : typeof err === "string" && err ? err : "Playback failed.");
+        if (!superseded()) setError(err instanceof Error ? err.message : typeof err === "string" && err ? err : "Playback failed.");
       } finally {
-        setBusy(false);
+        if (!superseded()) setBusy(false);
       }
     },
     [client, navigate, report],
@@ -775,6 +787,9 @@ export function PlaybackProvider({ children }: { children: ReactNode }) {
 
   const stop = useCallback(async () => {
     actionRef.current = { kind: "stop", at: Date.now() };
+    // Also calls off a stream still starting.
+    playGenRef.current++;
+    setBusy(false);
     await playerStop();
     await finish(true);
   }, [finish]);

@@ -9,8 +9,11 @@
     "desktop": "mkdir -p dist && touch dist/index.html && tauri dev",
     "tauri": "tauri",
     "tv": "vite --mode tv",
-    "tv:build": "tsc --noEmit && node scripts/tizen.mjs build",
+    "tv:build": "tsc --noEmit && node scripts/tizen.mjs build && node scripts/firetv.mjs build --skip-web --optional",
     "tv:loader": "node scripts/tizen.mjs loader",
+    "firetv:build": "tsc --noEmit && node scripts/firetv.mjs build",
+    "firetv:dev": "node scripts/firetv.mjs dev",
+    "firetv:install": "node scripts/firetv.mjs install",
     "release:version": "node scripts/version.mjs",
     "release:build": "tauri build"
   },

@@ -3,16 +3,16 @@ import { useNavigate, useParams } from "react-router-dom";
 import { useSession } from "../../session";
 import { usePlayback } from "../../playback";
 import { invalidate, useCached } from "../../cache";
-import { episodeCode, formatClock, streamBadge, ticksToSeconds } from "../../media";
+import { episodeCode, formatClock, formatRuntime, imageUrl, streamBadge, ticksToSeconds } from "../../media";
 import type { BaseItem } from "../../types";
 import { backdrop, Empty, Img, logo, metaLine, PosterCard, progressOf, Row, Spinner, still, usePageFocus } from "../ui";
+import { TrailerPreview } from "../trailer";
 
 export function Detail() {
   const { id = "" } = useParams();
   const { client } = useSession();
   const loaded = useCached(client ? `tv:item:${id}` : null, () => client!.item(id));
   const item = loaded.data;
-  usePageFocus(Boolean(item));
   if (loaded.error && !item) return <Empty>{loaded.error}</Empty>;
   if (!item || !client) return <Spinner />;
   return <ItemPage key={item.Id} item={item} />;
@@ -26,9 +26,13 @@ function ItemPage({ item }: { item: BaseItem }) {
   const [watched, setWatched] = useState(Boolean(item.UserData?.Played));
   const series = item.Type === "Series";
   const nextUp = useCached(client && series ? `tv:nextup:${item.Id}` : null, async () => (await client!.nextUp(item.Id)).Items?.[0] ?? null);
+  // A show's Play button waits for its next episode; focus waits for it too, or it lands on Favorite.
+  usePageFocus(!series || nextUp.data !== undefined || Boolean(nextUp.error));
   const similar = useCached(client ? `tv:similar:${item.Id}` : null, async () => (await client!.similar(item.Id, 16)).Items ?? []);
   const auth = client!.auth;
   const art = backdrop(auth, item);
+  // Stopping comes back to this page, not to the episode that was playing.
+  const here = `/item/${item.Id}`;
   const mark = logo(auth, item);
   const resumeAt = ticksToSeconds(item.UserData?.PlaybackPositionTicks);
   const target = series ? nextUp.data ?? undefined : item;
@@ -52,6 +56,7 @@ function ItemPage({ item }: { item: BaseItem }) {
     <div className="detail">
       <div className="detail-art">
         <Img src={art} />
+        <TrailerPreview item={item} delay={1500} />
       </div>
       <div className="detail-shade" />
       <div className="detail-body">
@@ -64,6 +69,7 @@ function ItemPage({ item }: { item: BaseItem }) {
           </p>
           {item.Genres?.length ? <p className="genres">{item.Genres.slice(0, 4).join(" · ")}</p> : null}
           {item.Overview ? <p className="overview">{item.Overview}</p> : null}
+          <ResumeLine item={series ? target : item.Type === "TvChannel" ? undefined : item} episode={series} />
           <div className="actions">
             {item.Type === "TvChannel" ? (
               <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(item, { fromStart: true, returnTo: "/livetv" })}>
@@ -71,21 +77,21 @@ function ItemPage({ item }: { item: BaseItem }) {
               </button>
             ) : series ? (
               target ? (
-                <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(target, { resume: true })}>
+                <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(target, { resume: true, returnTo: here })}>
                   ▶ {progressOf(target) > 0 ? "Resume" : "Play"} {episodeCode(target)}
                 </button>
               ) : null
             ) : resumeAt > 30 ? (
               <>
-                <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(item, { startAt: resumeAt })}>
+                <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(item, { startAt: resumeAt, returnTo: here })}>
                   ▶ Resume from {formatClock(resumeAt)}
                 </button>
-                <button className="btn" disabled={busy} onClick={() => void play(item, { fromStart: true, startAt: 0 })}>
+                <button className="btn" disabled={busy} onClick={() => void play(item, { fromStart: true, startAt: 0, returnTo: here })}>
                   ↺ From the start
                 </button>
               </>
             ) : (
-              <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(item, { fromStart: true, startAt: 0 })}>
+              <button className="btn btn-primary" data-autofocus disabled={busy} onClick={() => void play(item, { fromStart: true, startAt: 0, returnTo: here })}>
                 ▶ Play
               </button>
             )}
@@ -147,7 +153,7 @@ function Seasons({ series }: { series: BaseItem }) {
         <div className="row-track">
           <div className="row-strip" data-track>
             {(episodes.data ?? []).map((episode) => (
-              <EpisodeCard key={episode.Id} episode={episode} disabled={busy} onSelect={() => void play(episode, { resume: true })} />
+              <EpisodeCard key={episode.Id} episode={episode} disabled={busy} onSelect={() => void play(episode, { resume: true, returnTo: `/item/${series.Id}` })} />
             ))}
           </div>
         </div>
@@ -177,21 +183,49 @@ function EpisodeCard({ episode, onSelect, disabled }: { episode: BaseItem; onSel
 }
 
 function Cast({ item }: { item: BaseItem }) {
-  const people = (item.People ?? []).filter((person) => person.Type === "Actor").slice(0, 16);
-  if (!people.length) return null;
+  const { client } = useSession();
+  const navigate = useNavigate();
+  const people = (item.People ?? []).filter((person): person is Required<Pick<typeof person, "Id" | "Name">> & typeof person => person.Type === "Actor" && Boolean(person.Id && person.Name)).slice(0, 20);
+  if (!people.length || !client) return null;
   return (
-    <section className="row cast" data-row>
-      <h2 className="row-title">Cast</h2>
-      <div className="row-track">
-        <div className="row-strip">
-        {people.map((person) => (
-          <div key={`${person.Id}-${person.Role}`} className="person">
-            <strong>{person.Name}</strong>
-            {person.Role ? <span>{person.Role}</span> : null}
+    <Row title="Cast">
+      {people.map((person) => (
+        <button key={`${person.Id}-${person.Role}`} className="card person" data-key={`person-${person.Id}`} onClick={() => navigate(`/person/${person.Id}`)}>
+          <div className="card-art person-art">
+            <span className="card-fallback">{initials(person.Name)}</span>
+            <Img src={imageUrl(client.auth, person.Id, "Primary", person.PrimaryImageTag, 0, 240)} />
           </div>
-        ))}
-        </div>
-      </div>
-    </section>
+          <span className="card-title">{person.Name}</span>
+          {person.Role ? <span className="card-sub">{person.Role}</span> : null}
+        </button>
+      ))}
+    </Row>
+  );
+}
+
+function initials(name: string) {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+}
+
+/** How far into a title you are, under its overview: a bar and the time left. */
+function ResumeLine({ item, episode }: { item?: BaseItem; episode: boolean }) {
+  if (!item) return null;
+  const progress = progressOf(item);
+  if (progress <= 0 || progress >= 0.98) return null;
+  const left = formatRuntime(Math.max(0, (item.RunTimeTicks ?? 0) - (item.UserData?.PlaybackPositionTicks ?? 0)));
+  const label = [episode ? `${episodeCode(item)} · ${item.Name}` : "", left ? `${left} left` : ""].filter(Boolean).join("  ·  ");
+  return (
+    <div className="resume-line">
+      <span className="resume-bar">
+        <i style={{ width: `${progress * 100}%` }} />
+      </span>
+      <span>{label}</span>
+    </div>
   );
 }
